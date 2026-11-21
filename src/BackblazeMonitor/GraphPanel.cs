@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Drawing.Drawing2D;
 using BackblazeMonitor.Core;
 
@@ -57,6 +58,7 @@ internal sealed class StatusDot : Control
         TabStop = false;
     }
 
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Color DotColor
     {
         get => _color;
@@ -108,18 +110,23 @@ internal sealed class GraphPanel : Control
     }
 
     /// <summary>Window points (period 0).</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public IReadOnlyList<LogBlock> Points { get; set; } = Array.Empty<LogBlock>();
 
     /// <summary>History of the period (period &gt; 0).</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public HistoryResult? History { get; set; }
 
     /// <summary>Index into <see cref="Periods.All"/>.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public int Period { get; set; }
 
     /// <summary>Transmission state (selects the "log not found" message).</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public NetState State { get; set; } = NetState.Init;
 
     /// <summary>Hovered block or slot: its column is drawn as a marker.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public GraphHit? Hover { get; set; }
 
     /// <summary>The curve computation threw (raised on each repaint that fails: the owner de-duplicates).</summary>

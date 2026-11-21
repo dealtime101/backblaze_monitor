@@ -17,7 +17,7 @@ A small Windows tile that watches the **Backblaze** backup service (`bzserv`): s
 ## Requirements
 
 - Windows 10 or 11 (64-bit).
-- The **[.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)** (free, from Microsoft).
+- The **[.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)** (free, from Microsoft).
 - The **Backblaze** backup client installed on the machine (it writes the logs and reports the tile reads).
 
 ## Installation
@@ -51,7 +51,7 @@ Next to the exe: `settings.txt` (preferences), `historique.txt` (15-minute slice
 
 ## Build and test
 
-Requires the .NET 8 SDK or later.
+Requires the .NET 10 SDK or later.
 
 ```powershell
 dotnet test BackblazeMonitor.slnx

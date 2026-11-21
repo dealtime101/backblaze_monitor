@@ -1,12 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
-    <!-- Lets the tests run on a newer installed runtime when no 8.x runtime is present -->
+    <!-- Lets the tests run on a newer installed runtime when no 10.x runtime is present -->
     <RollForward>Major</RollForward>
   </PropertyGroup>
 
