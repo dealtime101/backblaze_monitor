@@ -182,6 +182,11 @@ internal static class VolumeProgressDialog
             BackColor = SystemColors.Window,
         };
         f.Controls.Add(t);
+        f.KeyPreview = true;
+        f.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Escape) f.Close();
+        };
         f.Shown += (_, _) => t.Select(0, 0);
         if (owner is null) f.ShowDialog();
         else f.ShowDialog(owner);
