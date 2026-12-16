@@ -975,6 +975,11 @@ internal sealed partial class MainForm : Form, ITrayHost
             if (!_filesOpen || _filesKey != key) return;
 
             var today = DateTime.Today;
+            // The rows are recreated: the reader keeps their place (selection, focus, scroll) by path
+            var selected = _lvFiles.SelectedItems.Count > 0 ? _lvFiles.SelectedItems[0].Tag as string : null;
+            var focused = _lvFiles.FocusedItem?.Tag as string;
+            var top = _lvFiles.Items.Count > 0 ? _lvFiles.TopItem?.Tag as string : null;
+            var atTop = _lvFiles.Items.Count == 0 || _lvFiles.TopItem?.Index == 0;
             _lvFiles.BeginUpdate();
             try
             {
@@ -994,6 +999,16 @@ internal sealed partial class MainForm : Form, ITrayHost
             {
                 _lvFiles.EndUpdate();
             }
+
+            foreach (ListViewItem item in _lvFiles.Items)
+            {
+                var p = (string)item.Tag!;
+                if (p == selected) item.Selected = true;
+                if (p == focused) item.Focused = true;
+            }
+
+            // A list left at the top keeps showing the newest file
+            if (!atTop && _lvFiles.Items.Cast<ListViewItem>().FirstOrDefault(i => (string)i.Tag! == top) is { } first) _lvFiles.TopItem = first;
 
             // The time column gets its natural width, the name takes the rest
             _lvFiles.Columns[0].Width = -2;
