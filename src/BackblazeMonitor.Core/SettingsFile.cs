@@ -15,14 +15,15 @@ public sealed class Settings
     // Each key must start its line (spaces allowed): a commented line or a value that contains another key's text is not a setting
     private static readonly RegexOptions Opt = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Multiline;
     private const string Start = "^[ \t]*";
-    private static readonly Regex UnitsBytes = new(Start + "Units=bytes", Opt);
-    private static readonly Regex PeriodRx = new(Start + "Period=([0-9]+)", Opt);
-    private static readonly Regex StallRx = new(Start + "StallAlertMin=([0-9]+)", Opt);
-    private static readonly Regex ScheduleRx = new(Start + "Schedule=([^\r\n]*)", Opt);
-    private static readonly Regex TopMostRx = new(Start + "TopMost=True", Opt);
-    private static readonly Regex VacHostRx = new(Start + "VacationHost=([^\r\n]*)", Opt);
-    private static readonly Regex KnownKey = new(Start + "(TopMost|Units|Period|StallAlertMin|Schedule|VacationHost|VacationKey)=", Opt);
-    private static readonly Regex VacKeyRx = new(Start + "VacationKey=([^\r\n]*)", Opt);
+    private const string Eq = "[ \t]*=[ \t]*"; // "Key = value" is how many people type it
+    private static readonly Regex UnitsBytes = new(Start + "Units" + Eq + "bytes", Opt);
+    private static readonly Regex PeriodRx = new(Start + "Period" + Eq + "([0-9]+)", Opt);
+    private static readonly Regex StallRx = new(Start + "StallAlertMin" + Eq + "([0-9]+)", Opt);
+    private static readonly Regex ScheduleRx = new(Start + "Schedule" + Eq + "([^\r\n]*)", Opt);
+    private static readonly Regex TopMostRx = new(Start + "TopMost" + Eq + "True", Opt);
+    private static readonly Regex VacHostRx = new(Start + "VacationHost" + Eq + "([^\r\n]*)", Opt);
+    private static readonly Regex KnownKey = new(Start + "(TopMost|Units|Period|StallAlertMin|Schedule|VacationHost|VacationKey)" + Eq, Opt);
+    private static readonly Regex VacKeyRx = new(Start + "VacationKey" + Eq + "([^\r\n]*)", Opt);
 
     // Properties set since the load: the others still hold what was read, or the defaults if nothing could be read
     private readonly HashSet<string> _changed = new();
