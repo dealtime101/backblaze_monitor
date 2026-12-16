@@ -502,8 +502,11 @@ public sealed class LogMonitorTests : IDisposable
                 using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
                 return LogReader.ReadFrom(fs, pos, 2 * oneLine + 5);
             });
-        for (var i = 0; i < 6; i++) Pass();
-        Assert.Equal(5 * 5000.0, m.Logs.Values.Sum(e => e.Slots.Values.Sum()));
+        double Total() => m.Logs.Values.Sum(e => e.Slots.Values.Sum());
+        Pass();
+        Assert.InRange(Total(), 1, 5 * 5000.0 - 1); // the cap held: part of the log only
+        for (var i = 0; i < 5; i++) Pass();
+        Assert.Equal(5 * 5000.0, Total());
         Assert.Equal(0, Pass()); // at the end: nothing more to read
     }
 
