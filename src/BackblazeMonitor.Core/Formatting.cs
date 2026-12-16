@@ -71,7 +71,7 @@ public static class Formatting
         if (bytes is null) return "Remaining: unknown (Backblaze report unreadable)";
         if (bytes == 0) return "Backup up to date";
         var t = "Remaining " + FormatSize(bytes.Value);
-        if (files is not null) t += " - " + files.Value.ToString("N0", BzConstants.Invariant) + " files";
+        if (files is not null) t += " - " + files.Value.ToString("N0", BzConstants.Invariant) + (files.Value == 1 ? " file" : " files");
         if (bytesPerSec > 0) t += " - " + FormatEta(bytes.Value / bytesPerSec, now);
         return t;
     }

@@ -73,6 +73,9 @@ public class FormattingTests
     public void Finish_in_months_up_to_a_year(int days, string expected) => Assert.Equal(expected, Formatting.FormatEta(days * 86400.0, Now));
 
     [Fact]
+    public void One_remaining_file_is_in_the_singular() => Assert.Equal("Remaining 2 KB - 1 file", Formatting.GetRemainingText(2048, 1, 0, Now));
+
+    [Fact]
     public void Finish_in_years() => Assert.Equal("done ~12.2 yr", Formatting.FormatEta(12.2 * 365.25 * 86400, Now));
 
     [Fact]
