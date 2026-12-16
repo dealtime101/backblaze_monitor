@@ -241,6 +241,7 @@ public sealed class LimitMessageState
     public const int MessageTicks = 4;
 
     private int _ticksLeft;
+    private bool _working;
 
     /// <summary>Text shown.</summary>
     public string Text { get; private set; } = "";
@@ -248,9 +249,18 @@ public sealed class LimitMessageState
     /// <summary>Color tone of the text.</summary>
     public MessageTone Tone { get; private set; } = MessageTone.Neutral;
 
+    /// <summary>Shows that an action is running: neutral, and it stays until <see cref="Set"/> gives the result.</summary>
+    public void SetWorking()
+    {
+        Tone = MessageTone.Neutral;
+        Text = LimitMessages.Working;
+        _working = true;
+    }
+
     /// <summary>Shows a result.</summary>
     public void Set(string text, bool ok)
     {
+        _working = false;
         Tone = ok ? MessageTone.Good : MessageTone.Bad;
         Text = text;
         _ticksLeft = MessageTicks;
@@ -265,6 +275,7 @@ public sealed class LimitMessageState
     /// <param name="qosBits">Policy rate read last, -1 = not read yet: a window that does not follow is flagged.</param>
     public bool Tick(Schedule? schedule, DateTime now, double qosBits = -1)
     {
+        if (_working) return false;
         if (_ticksLeft > 0) _ticksLeft--;
         if (_ticksLeft > 0) return false;
         var next = "";

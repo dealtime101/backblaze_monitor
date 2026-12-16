@@ -741,12 +741,18 @@ internal sealed partial class MainForm : Form, ITrayHost
     private void ApplyQos(string command, Schedule? s, string? request)
     {
         _cboLimit.Enabled = false;
-        SetLimitMessage(LimitMessages.Working, true);
+        _limitMsg.SetWorking();
+        ApplyLimitMessage();
         Refresh();
         ActionOutcome outcome;
         try
         {
             outcome = RunPrivileged(request, command);
+        }
+        catch
+        {
+            SetLimitMessage(LimitMessages.Failed, false); // "working..." has no end of its own
+            throw;
         }
         finally
         {
