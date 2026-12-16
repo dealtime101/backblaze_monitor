@@ -102,12 +102,12 @@ internal static class Program
     // Logs every error; shows a friendly box once, so a loop of errors cannot bury the desktop in dialogs
     private static void OnFatal(string where, Exception ex, bool recoverable)
     {
-        ErrorLog.Write(where, ex);
+        var logPath = ErrorLog.Write(where, ex);
         if (Interlocked.Exchange(ref _errorBoxShown, 1) != 0) return;
         try
         {
             MessageBox.Show(
-                FatalTexts.Message(recoverable),
+                FatalTexts.Message(recoverable, logPath),
                 AppInfo.Title,
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);

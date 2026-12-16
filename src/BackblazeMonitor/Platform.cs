@@ -91,8 +91,8 @@ internal static class ErrorLog
 {
     private static readonly object Gate = new();
 
-    /// <summary>Appends an entry. Never throws: falls back to the temp folder, then gives up silently.</summary>
-    public static void Write(string where, Exception ex)
+    /// <summary>Appends an entry. Never throws: falls back to the temp folder, then gives up. Returns the file written, or <c>null</c>.</summary>
+    public static string? Write(string where, Exception ex)
     {
         var text = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} [{where}] {AppInfo.Title}\r\n{ex}\r\n\r\n";
         lock (Gate)
@@ -103,7 +103,7 @@ internal static class ErrorLog
                 {
                     FileRotation.RotateIfLarger(path);
                     File.AppendAllText(path, text);
-                    return;
+                    return path;
                 }
                 catch
                 {
@@ -111,6 +111,8 @@ internal static class ErrorLog
                 }
             }
         }
+
+        return null;
     }
 }
 

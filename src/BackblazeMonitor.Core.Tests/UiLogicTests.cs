@@ -72,10 +72,11 @@ public class UiLogicTests
     [Fact]
     public void TheErrorBoxPromisesToGoOnOnlyWhenTheProgramDoes()
     {
-        Assert.Contains("will try to keep going", FatalTexts.Message(true));
-        Assert.Contains("has to close", FatalTexts.Message(false));
-        Assert.DoesNotContain("keep going", FatalTexts.Message(false));
-        Assert.EndsWith("Details were saved to error.log next to the program.", FatalTexts.Message(false));
+        Assert.Contains("will try to keep going", FatalTexts.Message(true, "x"));
+        Assert.EndsWith("could not be saved to a log file.", FatalTexts.Message(false, null));
+        Assert.Contains("has to close", FatalTexts.Message(false, @"C:\t\error.log"));
+        Assert.DoesNotContain("keep going", FatalTexts.Message(false, @"C:\t\error.log"));
+        Assert.EndsWith(@"Details were saved to C:\t\error.log", FatalTexts.Message(false, @"C:\t\error.log"));
     }
 
     [Fact]

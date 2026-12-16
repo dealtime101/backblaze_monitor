@@ -92,11 +92,12 @@ public static class FatalTexts
     /// What the box says. Only an error of the UI thread leaves the program running; an unhandled error ends
     /// the process and a failed start ends it before any window: they must not promise to go on.
     /// </summary>
-    public static string Message(bool recoverable) =>
+    /// <param name="logPath">Where the details were written; <c>null</c> when they could not be.</param>
+    public static string Message(bool recoverable, string? logPath) =>
         AppInfo.Name + (recoverable
             ? " ran into an unexpected problem and will try to keep going."
             : " ran into an unexpected problem and has to close.") +
-        "\r\n\r\nDetails were saved to error.log next to the program.";
+        (logPath is null ? "\r\n\r\nThe details could not be saved to a log file." : "\r\n\r\nDetails were saved to " + logPath);
 }
 
 /// <summary>Texts of the small message next to the limit menu.</summary>
