@@ -14,25 +14,59 @@ internal static class ProcessRun
 
     /// <param name="TimedOut">The limit passed and the process was killed.</param>
     /// <param name="ExitCode">Exit code; -1 when it timed out.</param>
-    public sealed record Result(bool TimedOut, int ExitCode, string Output, string Error);
+    /// <param name="Incomplete">A pipe was still open after the wait: Output or Error is only the part received.</param>
+    public sealed record Result(bool TimedOut, int ExitCode, string Output, string Error, bool Incomplete);
+
+    // Reads a pipe as it comes, so that what was received is there even if the pipe never closes
+    private sealed class Pipe
+    {
+        private readonly System.Text.StringBuilder _text = new();
+        private readonly Task _task;
+
+        public Pipe(StreamReader reader) => _task = Task.Run(async () =>
+        {
+            var buf = new char[1024];
+            int n;
+            while ((n = await reader.ReadAsync(buf).ConfigureAwait(false)) > 0)
+            {
+                lock (_text) _text.Append(buf, 0, n);
+            }
+        });
+
+        public bool Closed => _task.IsCompletedSuccessfully;
+
+        public string Read()
+        {
+            try
+            {
+                _task.Wait(KillWaitMs);
+            }
+            catch (AggregateException)
+            {
+                // Broken pipe: what came before it stands, and Closed is false
+            }
+
+            lock (_text) return _text.ToString();
+        }
+    }
 
     /// <summary>Starts the process (stdout and stderr must be redirected in psi) and waits at most timeoutMs. Throws if it cannot start.</summary>
     public static Result Run(ProcessStartInfo psi, int timeoutMs)
     {
         using var p = Process.Start(psi) ?? throw new InvalidOperationException("the process did not start");
-        var err = p.StandardError.ReadToEndAsync();
-        var outTask = p.StandardOutput.ReadToEndAsync();
+        var err = new Pipe(p.StandardError);
+        var outPipe = new Pipe(p.StandardOutput);
         if (!p.WaitForExit(timeoutMs))
         {
             Kill(p);
             // The kill closes the pipes: what was written before it is the diagnosis
-            return new Result(true, -1, outTask.Wait(1000) ? outTask.Result : "", err.Wait(1000) ? err.Result : "");
+            return new Result(true, -1, outPipe.Read(), err.Read(), !outPipe.Closed || !err.Closed);
         }
 
         p.WaitForExit(KillWaitMs); // the exit code is only valid after this
-        var output = outTask.Wait(1000) ? outTask.Result : "";
-        var error = err.Wait(1000) ? err.Result : "";
-        return new Result(false, p.ExitCode, output, error);
+        var output = outPipe.Read();
+        var error = err.Read();
+        return new Result(false, p.ExitCode, output, error, !outPipe.Closed || !err.Closed);
     }
 
     /// <summary>Kills the process tree and waits a little: already gone, or a refused kill, both just return.</summary>
@@ -75,6 +109,7 @@ internal static class QosReader
         var r = ProcessRun.Run(psi, TimeoutMs);
         if (r.TimedOut) throw new TimeoutException($"QoS read: no answer after {TimeoutMs / 1000} s. {PowerShellError.Text(r.Error)}".Trim());
         if (r.ExitCode != 0) throw new InvalidOperationException($"QoS read: PowerShell exited with {r.ExitCode}. {PowerShellError.Text(r.Error)}".Trim());
+        if (r.Incomplete) throw new InvalidOperationException("QoS read: the output of PowerShell could not be read to its end");
         return QosReadResult.Parse(r.Output);
     }
 }
@@ -103,6 +138,7 @@ internal static class VacationSsh
             foreach (var a in Vacation.SshArguments(host, key, command)) psi.ArgumentList.Add(a);
             var r = ProcessRun.Run(psi, Vacation.TimeoutMs);
             if (r.TimedOut) return (false, ("timeout " + r.Output + " " + r.Error).Trim(), -1);
+            if (r.Incomplete) ErrorLog.Write("vacation ssh", new InvalidOperationException("the output of ssh could not be read to its end"));
             return (r.ExitCode == 0, (r.Output + " " + r.Error).Trim(), r.ExitCode);
         }
         catch (Exception ex)
