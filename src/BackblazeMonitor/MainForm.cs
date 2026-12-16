@@ -13,7 +13,7 @@ internal sealed partial class MainForm : Form, ITrayHost
 
     private readonly Settings _settings;
     private readonly List<QosChoice> _choices = QosChoices.All.ToList();
-    private readonly LogMonitor _monitor = new(BzPaths.LogDir, AppPaths.History);
+    private readonly LogMonitor _monitor = new(BzPaths.LogDir, AppPaths.History, AppPaths.Daily);
     private readonly RemainingTracker _remaining = new();
     private readonly BzInfoSync _bzSync = new();
     private readonly VolumeSampleStore _volumes = new(AppPaths.Volumes);
@@ -160,7 +160,7 @@ internal sealed partial class MainForm : Form, ITrayHost
             SaveSettings();
         };
 
-        // Left click: Mbps <-> MB/s; right click: next chart period (30 min, 24 h, 7 d)
+        // Left click: Mbps <-> MB/s; right click: next chart period
         MouseEventHandler toggleView = (_, e) =>
         {
             if (e.Button == MouseButtons.Left) _settings.ShowBits = !_settings.ShowBits;

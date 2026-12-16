@@ -256,7 +256,7 @@ public class ScheduleAndCommandTests
         Assert.Equal("50 Mbps", all[14].Text);
         Assert.Equal("Time window...", all[15].Text);
         Assert.Equal(-1, all[15].Bits);
-        Assert.Equal(new[] { "30 min", "24 h", "7 d" }, Periods.All.Select(p => p.Text));
+        Assert.Equal(new[] { "30 min", "24 h", "7 d", "30 d", "12 months" }, Periods.All.Select(p => p.Text));
         Assert.Equal(604800, Periods.LongestSec);
     }
 }

@@ -109,10 +109,11 @@ public static class BzPaths
 
 /// <summary>A chart period selectable by right-click.</summary>
 /// <param name="Text">Menu text.</param>
-/// <param name="Sec">Span in seconds; 0 for the live 30-minute curve.</param>
-/// <param name="Step">Slot length in seconds; 0 for the live 30-minute curve.</param>
+/// <param name="Sec">Span in seconds; 0 for the live 30-minute curve and the views drawn from the daily totals.</param>
+/// <param name="Step">Slot length in seconds; 0 as above.</param>
 /// <param name="Tip">Tooltip fragment.</param>
-public sealed record Period(string Text, int Sec, int Step, string Tip);
+/// <param name="ByMonth">View drawn from the daily totals: one slot per month, or per day; <c>null</c> for the others.</param>
+public sealed record Period(string Text, int Sec, int Step, string Tip, bool? ByMonth = null);
 
 /// <summary>The chart periods, in menu order.</summary>
 public static class Periods
@@ -122,6 +123,8 @@ public static class Periods
         new Period("30 min", 0, 0, "Last 30 minutes"),
         new Period("24 h", 86400, 900, "Last 24 hours, average per quarter hour"),
         new Period("7 d", 604800, 3600, "Last 7 days, average per hour"),
+        new Period("30 d", 0, 0, "Last 30 days, volume per day", false),
+        new Period("12 months", 0, 0, "Last 12 months, volume per month", true),
     };
 
     public static int Count => All.Count;
@@ -129,8 +132,8 @@ public static class Periods
     /// <summary>The period at <paramref name="index"/>, kept inside the list: a stale index never throws.</summary>
     public static Period At(int index) => All[Math.Clamp(index, 0, All.Count - 1)];
 
-    /// <summary>Span of the longest period, in seconds (history retention).</summary>
-    public static int LongestSec => All[^1].Sec;
+    /// <summary>Span of the longest period drawn from the 15-minute slots, in seconds (their retention).</summary>
+    public static int LongestSec { get; } = All.Max(p => p.Sec);
 }
 
 /// <summary>An upload-limit menu entry.</summary>

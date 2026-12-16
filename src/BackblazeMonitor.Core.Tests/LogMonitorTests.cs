@@ -425,10 +425,10 @@ public sealed class LogMonitorTests : IDisposable
     {
         var m = NewMonitor();
         m.Sample(T("2026-10-01 00:30:00"));
-        Assert.Equal("7 d", Periods.At(99).Text);
+        Assert.Equal("12 months", Periods.At(99).Text);
         Assert.Equal("30 min", Periods.At(-3).Text);
         Assert.NotNull(m.GetHistory(99, T("2026-10-01 00:30:00")));
-        Assert.Contains("Last 7 days", NetworkTexts.GetTipHelp(99));
+        Assert.Contains("Last 12 months", NetworkTexts.GetTipHelp(99));
     }
 
     [Fact]
@@ -600,7 +600,7 @@ public sealed class LogMonitorTests : IDisposable
         Assert.Equal("858.3 MB over 24 h  -  average 84 kbps", NetworkTexts.GetStatsText(NetState.Ok, 1, hist, 0, 0, true));
 
         var help = NetworkTexts.GetTipHelp(0);
-        Assert.Equal("Upload rate over 2 min, all threads combined - Last 30 minutes\r\nClick or Enter: switch between Mbps and MB/s\r\nRight-click or P: 30 min, 24 h, 7 d", help);
+        Assert.Equal("Upload rate over 2 min, all threads combined - Last 30 minutes\r\nClick or Enter: switch between Mbps and MB/s\r\nRight-click or P: 30 min, 24 h, 7 d, 30 d, 12 months", help);
         Assert.Equal("Now sending: c.mkv\r\n" + help, NetworkTexts.GetTip(NetState.Ok, "c.mkv", help));
         Assert.Equal(help, NetworkTexts.GetTip(NetState.Idle, "c.mkv", help));
         Assert.Equal("hit\r\n" + help, NetworkTexts.GetChartTip(new GraphHit(1, "hit"), help, "ordinary"));

@@ -48,14 +48,23 @@ public sealed class LogMonitor
     private bool _histDirty;
     private DateTime? _histSaveAt;
 
-    public LogMonitor(string logDir, string historyPath)
+    /// <param name="logDir">Folder of the transmission logs.</param>
+    /// <param name="historyPath">Path of historique.txt.</param>
+    /// <param name="dailyPath">Path of daily.txt; <c>null</c> = the daily totals stay in memory.</param>
+    public LogMonitor(string logDir, string historyPath, string? dailyPath = null)
     {
+        Daily = new DailyTotals(dailyPath);
         _logDir = logDir;
         _historyPath = historyPath;
     }
 
     /// <summary>Logs read, by path.</summary>
     public Dictionary<string, LogEntry> Logs { get; private set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Bytes sent per day.</summary>
+    public DailyTotals Daily { get; }
+
+    private void NoteDays(DateTime now) => Daily.Note(Logs.Values.Select(e => e.Slots), now);
 
     /// <summary>Transmission state.</summary>
     public NetState State { get; private set; } = NetState.Init;
@@ -98,9 +107,10 @@ public sealed class LogMonitor
         if (onDisk is not null) Logs = onDisk;
     }
 
-    /// <summary>Saves the slots. Returns whether it was written (the caller retries otherwise).</summary>
+    /// <summary>Saves the slots and the daily totals. Returns whether the slots were written (the caller retries otherwise).</summary>
     public bool SaveHistory()
     {
+        Daily.Save();
         if (_historyUnread)
         {
             // Read again; what was counted in memory meanwhile wins over what the file holds
@@ -158,6 +168,7 @@ public sealed class LogMonitor
     public int Sample(IReadOnlyList<LogFileInfo> files, DateTime now, Func<string, long, LogChunk?>? reader = null)
     {
         reader ??= LogReader.ReadFrom;
+        NoteDays(now); // before anything below drops a log that left the 7 days
         if (!files.Any(f => f.IsLog))
         {
             State = NetState.NoLog;
@@ -250,7 +261,12 @@ public sealed class LogMonitor
         // Saved on every new slot, and as soon as the content changed (more bytes in a slot already counted),
         // at most every 5 min: at worst, 5 min of a log that got zipped while the tile was closed. The flag
         // stays up until a write succeeds.
-        if (changed) _histDirty = true;
+        if (changed)
+        {
+            _histDirty = true;
+            NoteDays(now);
+        }
+
         var n = 0;
         foreach (var e in Logs.Values) n += e.Slots.Count;
         var due = _histDirty && (_histSaveAt is null || (now - _histSaveAt.Value).TotalMinutes >= 5);
@@ -320,11 +336,12 @@ public sealed class LogMonitor
         if (Rate > Peak) Peak = Rate;
     }
 
-    /// <summary>History of the chart period (24 h, 7 d); <c>null</c> for the live 30-minute curve (period 0).</summary>
+    /// <summary>History of the chart period (all but the first); <c>null</c> for the live 30-minute curve (period 0).</summary>
     public HistoryResult? GetHistory(int period, DateTime now)
     {
         if (period <= 0) return null;
         var per = Periods.At(period);
+        if (per.ByMonth is { } byMonth) return Daily.Get(byMonth, now);
         return HistoryCalculator.Get(Logs.Values.Select(e => (IReadOnlyDictionary<long, double>)e.Slots).ToList(), per.Sec, per.Step, now);
     }
 }
@@ -350,7 +367,8 @@ public static class NetworkTexts
     /// <param name="showBits">true = Mbps, false = MB/s.</param>
     public static string GetStatsText(NetState state, int period, HistoryResult? hist, double peak, double total, bool showBits)
     {
-        if (state == NetState.NoLog) return "Transmission log not found";
+        // The totals by day and by month do not depend on today's log
+        if (state == NetState.NoLog && hist is not { Labels: not null, Bytes: > 0 }) return "Transmission log not found";
         if (state == NetState.Unreadable && period == 0) return "Transmission log unreadable";
         if (period > 0 && hist is not null)
         {
@@ -381,7 +399,7 @@ public static class NetworkTexts
     public static string GetTipHelp(int period) =>
         "Upload rate over 2 min, all threads combined - " + Periods.At(period).Tip + "\r\n" +
         "Click or Enter: switch between Mbps and MB/s" + "\r\n" +
-        "Right-click or P: 30 min, 24 h, 7 d";
+        "Right-click or P: " + string.Join(", ", Periods.All.Select(p => p.Text));
 
     /// <summary>Rate tooltip: the current file first while sending, then the help.</summary>
     public static string GetTip(NetState state, string file, string help) =>

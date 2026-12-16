@@ -1,6 +1,7 @@
 # Machine-specific files written next to the exe
 settings.txt
 historique.txt
+daily.txt
 volumes.txt
 complete.txt
 requete.txt

@@ -74,16 +74,17 @@ public static class GraphCurve
     }
 
     /// <summary>
-    /// Chart for a history period (24 h, 7 d): one flat step per slot. Empty when the history holds no
-    /// byte.
+    /// Chart for a history period: one flat step per slot, at its average rate, or at its volume in the views by day
+    /// and by month. Empty when the history holds no byte.
     /// </summary>
     public static List<GraphPoint> GetHistory(HistoryResult? hist, int w, int h)
     {
         var seq = new List<GraphPoint>();
         if (hist is null || hist.Bytes <= 0) return seq;
         var baseY = h - 2;
-        var r = hist.Rates;
-        var max = ScaleMax(r.Max());
+        var volumes = hist.Labels is not null;
+        var r = volumes ? hist.SlotBytes : hist.Rates;
+        var max = volumes ? r.Max() * 1.15 : ScaleMax(r.Max());
         for (var i = 0; i < r.Length; i++)
         {
             var y = (float)(baseY - ((r[i] / max) * (h - 5)));
@@ -95,7 +96,7 @@ public static class GraphCurve
     }
 
     /// <summary>
-    /// Chart hover: the block (30 min) or slot (24 h, 7 d) under column <paramref name="x"/> of a chart
+    /// Chart hover: the block (30 min) or slot (longer periods) under column <paramref name="x"/> of a chart
     /// <paramref name="w"/> wide, at the Paint scale. Returns <c>null</c> off the curve.
     /// </summary>
     /// <param name="pts">Window points sorted by time (period 0).</param>
@@ -109,6 +110,12 @@ public static class GraphCurve
             if (hist is null || hist.Bytes <= 0) return null;
             var n = hist.Rates.Length;
             var i = Math.Max(0, Math.Min(n - 1, (int)Math.Floor(x * n / w)));
+            if (hist.Labels is { } labels)
+            {
+                return new GraphHit((i + 0.5) * w / n, labels[i] + "  -  " + Formatting.FormatSize(hist.SlotBytes[i]) +
+                    "  -  average " + Formatting.FormatRate(hist.Rates[i], bits));
+            }
+
             var step = Periods.At(period).Step;
             var a = hist.First.AddSeconds((double)i * step);
             var b = a.AddSeconds(step);

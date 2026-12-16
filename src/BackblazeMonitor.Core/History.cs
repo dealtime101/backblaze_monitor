@@ -27,7 +27,8 @@ public sealed class LogEntry
 /// <param name="Seconds">Duration covered, current slot included.</param>
 /// <param name="First">Start of the first slot (used for hover).</param>
 /// <param name="SlotBytes">Bytes of each slot (used for hover).</param>
-public sealed record HistoryResult(double[] Rates, double Bytes, double Seconds, DateTime First, double[] SlotBytes);
+/// <param name="Labels">Name of each slot in the views by day and by month, where the chart draws the volumes; <c>null</c> elsewhere.</param>
+public sealed record HistoryResult(double[] Rates, double Bytes, double Seconds, DateTime First, double[] SlotBytes, string[]? Labels = null);
 
 /// <summary>History: average rate per slot, slots aligned to the clock.</summary>
 public static class HistoryCalculator
