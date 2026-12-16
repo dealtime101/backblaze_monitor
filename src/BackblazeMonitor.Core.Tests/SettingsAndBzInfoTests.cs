@@ -238,6 +238,15 @@ public class SettingsAndBzInfoTests
     private static string Show(BzInfo i) => $"{i.StateText} / {i.Schedule}";
 
     [Fact]
+    public void An_absent_auto_setting_keeps_the_automatic_mode_read_before()
+    {
+        var next = BzInfo.Parse("<bzinfo net_throttle=\"70\"></bzinfo>", BzInfo.Parse(BzXml("true", "continuously")));
+        Assert.True(next.Auto);
+        Assert.False(next.HasLink);
+        Assert.Equal(70, next.Throttle);
+    }
+
+    [Fact]
     public void Parse_manual_and_automatic()
     {
         var m = BzInfo.Parse(BzXml("false", "once_per_day"));
