@@ -134,7 +134,6 @@ public class VolumeTests
 
     // ---------- Text ----------
     private const long G = 1024L * 1024 * 1024;
-    private static readonly long Sec = new DateTimeOffset(NowDt).ToUnixTimeSeconds();
     private static readonly VolumeInfo[] Vg = { new("E", 1000 * G, 250 * G), new("F", 4000 * G, 0) };
 
     private static string[] Lines(IReadOnlyList<VolumeInfo> vols, IReadOnlyList<VolumeSample> samples) =>
@@ -152,7 +151,7 @@ public class VolumeTests
     [Fact]
     public void Text_header_and_rows()
     {
-        var sm = new[] { Smp(Sec - 2 * 86400, "E", 650 * G), Smp(Sec, "E", 750 * G) };
+        var sm = new[] { Smp(T0 - 2 * 86400, "E", 650 * G), Smp(T0, "E", 750 * G) };
         var txt = Lines(Vg, sm);
         Assert.Equal("Drive     Sent        Left      Rate 7 d   ETA", txt[0]);
         Assert.Equal("E: 75.0 % 250.00 GB 50.00 GB/d done ~5 d", Squash(txt[1]));
@@ -165,7 +164,7 @@ public class VolumeTests
     [Fact]
     public void Text_columns_are_aligned()
     {
-        var sm = new[] { Smp(Sec - 2 * 86400, "E", 650 * G), Smp(Sec, "E", 750 * G) };
+        var sm = new[] { Smp(T0 - 2 * 86400, "E", 650 * G), Smp(T0, "E", 750 * G) };
         var txt = Lines(Vg, sm);
         Assert.Equal("E:      75.0 %   250.00 GB    50.00 GB/d   done ~5 d", txt[1]);
         // each title sits over its column: the right-aligned ones end where the value ends, ETA starts where the text starts
@@ -181,7 +180,7 @@ public class VolumeTests
 
     [Fact]
     public void Text_remaining_but_zero_pace_means_finish_unknown() =>
-        Assert.Equal("E: 75.0 % 250.00 GB 0 KB/d —", Squash(Lines(Vg, new[] { Smp(Sec - 86400, "E", 750 * G), Smp(Sec, "E", 750 * G) })[1]));
+        Assert.Equal("E: 75.0 % 250.00 GB 0 KB/d —", Squash(Lines(Vg, new[] { Smp(T0 - 86400, "E", 750 * G), Smp(T0, "E", 750 * G) })[1]));
 
     [Fact]
     public void Text_no_disk() =>
