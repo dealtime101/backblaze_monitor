@@ -57,6 +57,7 @@ public static class Formatting
 
         var days = sec / 86400;
         if (days < 100) return "done ~" + days.ToString("N0", ci) + " d";
+        if (days < 365) return "done ~" + (days / 30.44).ToString("N0", ci) + " mo";
         if (days < 36525) return "done ~" + (days / 365.25).ToString("N1", ci) + " yr";
         return "done > 100 yr";
     }

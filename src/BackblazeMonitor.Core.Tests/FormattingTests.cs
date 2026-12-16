@@ -66,6 +66,12 @@ public class FormattingTests
     [Fact]
     public void Finish_in_days() => Assert.Equal("done ~10 d", Formatting.FormatEta(10 * 86400, Now));
 
+    [Theory]
+    [InlineData(100, "done ~3 mo")]
+    [InlineData(300, "done ~10 mo")]
+    [InlineData(400, "done ~1.1 yr")]
+    public void Finish_in_months_up_to_a_year(int days, string expected) => Assert.Equal(expected, Formatting.FormatEta(days * 86400.0, Now));
+
     [Fact]
     public void Finish_in_years() => Assert.Equal("done ~12.2 yr", Formatting.FormatEta(12.2 * 365.25 * 86400, Now));
 
