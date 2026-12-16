@@ -195,7 +195,40 @@ internal sealed partial class MainForm : Form, ITrayHost
             RenderNetworkIfIdle();
         };
         _lblBzState.LinkClicked += (_, _) => Guarded("backblaze auto", SetBackblazeAuto);
-        _cboLimit.SelectionChangeCommitted += (_, _) => Guarded("limit", OnLimitCommitted);
+        // On a closed drop-down list, an arrow or a letter commits the neighbouring entry at once, and a commit here
+        // is a privileged action. So those keys only open the list, and the choice is applied when the list closes
+        // (Escape leaves nothing committed) (BAC597.11).
+        var limitCommitted = false;
+        var limitOpenedAt = -1;
+        _cboLimit.KeyDown += (_, e) =>
+        {
+            if (_cboLimit.DroppedDown || e.Alt) return;
+            if (e.KeyCode is not (Keys.Up or Keys.Down or Keys.Left or Keys.Right or Keys.Home or Keys.End or Keys.PageUp or Keys.PageDown)) return;
+            e.Handled = e.SuppressKeyPress = true;
+            _cboLimit.DroppedDown = true;
+        };
+        _cboLimit.KeyPress += (_, e) =>
+        {
+            if (_cboLimit.DroppedDown || char.IsControl(e.KeyChar)) return;
+            e.Handled = true;
+            _cboLimit.DroppedDown = true;
+        };
+        _cboLimit.DropDown += (_, _) =>
+        {
+            limitCommitted = false;
+            limitOpenedAt = _cboLimit.SelectedIndex;
+        };
+        _cboLimit.SelectionChangeCommitted += (_, _) => limitCommitted = true;
+        // Deferred: the commit notification and the close notification do not come in a guaranteed order
+        _cboLimit.DropDownClosed += (_, _) => BeginInvoke(() =>
+        {
+            if (!limitCommitted) return;
+            limitCommitted = false;
+            var i = _cboLimit.SelectedIndex;
+            // Same entry as before: nothing to do, except "Time window..." which opens its dialog again
+            if (i == limitOpenedAt && (i < 0 || i >= _choices.Count || _choices[i].Bits >= 0)) return;
+            Guarded("limit", OnLimitCommitted);
+        });
         // The mouse wheel over a drop-down list would change the limit unintentionally
         _cboLimit.MouseWheel += (_, e) =>
         {
