@@ -334,8 +334,9 @@ internal static class PrivilegedRunner
         {
             return ActionOutcomes.FromNativeError(ex.NativeErrorCode);
         }
-        catch
+        catch (Exception ex)
         {
+            ErrorLog.Write("elevated action", ex);
             return ActionOutcome.Failed;
         }
     }
