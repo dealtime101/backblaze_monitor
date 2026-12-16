@@ -104,9 +104,24 @@ internal sealed class GraphPanel : Control
     public GraphPanel(Font messageFont)
     {
         _font = messageFont;
-        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
         Cursor = Cursors.Hand;
-        TabStop = false;
+        // Clickable, so reachable from the keyboard: the owner handles Enter, Space and P in KeyDown (BAC597.58)
+        TabStop = true;
+    }
+
+    protected override bool IsInputKey(Keys keyData) => keyData is Keys.Enter or Keys.Space || base.IsInputKey(keyData);
+
+    protected override void OnGotFocus(EventArgs e)
+    {
+        Invalidate();
+        base.OnGotFocus(e);
+    }
+
+    protected override void OnLostFocus(EventArgs e)
+    {
+        Invalidate();
+        base.OnLostFocus(e);
     }
 
     /// <summary>Window points (period 0).</summary>
@@ -176,6 +191,7 @@ internal sealed class GraphPanel : Control
         }
 
         g.DrawRectangle(_border, 0, 0, w - 1, h - 1);
+        if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(g, ClientRectangle);
     }
 
     protected override void Dispose(bool disposing)

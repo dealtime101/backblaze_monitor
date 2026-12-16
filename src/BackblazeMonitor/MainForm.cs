@@ -186,11 +186,21 @@ internal sealed partial class MainForm : Form, ITrayHost
             SaveSettings();
             RenderNetworkIfIdle();
         };
-        _lblSpeed.KeyDown += (_, e) =>
+        KeyEventHandler nextPeriod = (_, e) =>
         {
             if (e.KeyCode != Keys.P) return;
             e.Handled = true;
             _settings.Period = (_settings.Period + 1) % Periods.Count;
+            SaveSettings();
+            RenderNetworkIfIdle();
+        };
+        _lblSpeed.KeyDown += nextPeriod;
+        _graph.KeyDown += nextPeriod;
+        _graph.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode is not (Keys.Enter or Keys.Space) || e.Modifiers != Keys.None) return;
+            e.Handled = true;
+            _settings.ShowBits = !_settings.ShowBits;
             SaveSettings();
             RenderNetworkIfIdle();
         };
