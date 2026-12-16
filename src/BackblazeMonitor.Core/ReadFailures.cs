@@ -20,13 +20,17 @@ public static class ReadFailures
     internal static void Report(string path, Exception ex, bool reading = true)
     {
         if (reading && !IsReportable(ex)) return;
-        try
+        foreach (var listener in Delegate.EnumerateInvocationList(Reported))
         {
-            Reported?.Invoke(path, ex);
-        }
-        catch
-        {
-            // A broken listener must not turn a retry into a crash
+            try
+            {
+                listener(path, ex);
+            }
+            catch (Exception broken)
+            {
+                // A broken listener must not turn a retry into a crash, nor silence the other listeners
+                System.Diagnostics.Trace.TraceError("ReadFailures listener: " + broken);
+            }
         }
     }
 }
