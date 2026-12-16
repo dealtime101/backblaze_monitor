@@ -142,7 +142,7 @@ public class ScheduleAndCommandTests
             "if ($r -ceq 'stop') { Stop-Service -Name bzserv -Force -ErrorAction Stop; exit 0 }\r\n" +
             "if ($r -ceq 'restart') { Restart-Service -Name bzserv -Force -ErrorAction Stop; exit 0 }\r\n" +
             "if ($r -cin '0', '5000000', '50000000') { $bits = [int64]$r; " + ExpectedBody + "exit 0 }\r\n" +
-            "exit 2 } catch { exit 1 }";
+            "exit 2 } catch { try { [Diagnostics.EventLog]::WriteEntry('BackblazeMonitor', ($_ | Out-String), 'Error') } catch { }; exit 1 }";
         Assert.Equal(want, c);
     }
 

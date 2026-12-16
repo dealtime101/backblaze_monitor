@@ -117,6 +117,9 @@ public static class AgentCommands
     /// </summary>
     public const int InstallVersion = 2;
 
+    /// <summary>Source of the event the agent writes when a request fails.</summary>
+    public const string EventSource = "BackblazeMonitor";
+
     /// <summary>The command run by the agent task.</summary>
     /// <param name="agentFile">Path of the request file (requete.txt).</param>
     /// <param name="allowedBits">Bit rates accepted as a request: the menu steps.</param>
@@ -134,7 +137,9 @@ public static class AgentCommands
         }
 
         return cmd + $"if ($r -cin {bits}) {{ $bits = [int64]$r; {QosCommands.GetBody()}exit 0 }}\r\n" +
-               "exit 2 } catch { exit 1 }";
+               // The cause goes to the Application event log, which the tile reads: never to a file, this runs as
+               // SYSTEM and the request folder is writable by the user
+               $"exit 2 }} catch {{ try {{ [Diagnostics.EventLog]::WriteEntry('{EventSource}', ($_ | Out-String), 'Error') }} catch {{ }}; exit 1 }}";
     }
 
     /// <summary>Arguments of the agent task's action: the command, encoded.</summary>

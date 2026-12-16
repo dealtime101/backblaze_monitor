@@ -260,7 +260,11 @@ internal static class PrivilegedRunner
             try
             {
                 var (lastRun, lastResult) = AgentTaskClient.GetLastRun();
-                if (AgentRun.IsFinished(before, lastRun, lastResult)) return AgentRun.Succeeded(lastResult) ? ActionOutcome.Done : ActionOutcomes.FromExitCode(lastResult);
+                if (AgentRun.IsFinished(before, lastRun, lastResult))
+                {
+                    if (lastResult == 1) LogAgentFailure(before);
+                    return AgentRun.Succeeded(lastResult) ? ActionOutcome.Done : ActionOutcomes.FromExitCode(lastResult);
+                }
             }
             catch
             {
@@ -271,6 +275,28 @@ internal static class PrivilegedRunner
         // It may yet apply the change: not a failure, and no new request is written over this one meanwhile
         _agentRun = (before, Stopwatch.StartNew());
         return ActionOutcome.Unknown;
+    }
+
+    // The agent leaves the reason of a failed request in the Application event log: copy it to error.log
+    private static void LogAgentFailure(DateTime since)
+    {
+        try
+        {
+            using var log = new EventLog("Application");
+            var entries = log.Entries;
+            for (int i = entries.Count - 1, seen = 0; i >= 0 && seen < 500; i--, seen++)
+            {
+                var e = entries[i];
+                if (e.TimeGenerated < since) break;
+                if (e.Source != AgentCommands.EventSource) continue;
+                ErrorLog.Write("agent action", new InvalidOperationException(e.Message.Trim()));
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorLog.Write("agent action, cause not readable", ex);
+        }
     }
 
     /// <summary>
