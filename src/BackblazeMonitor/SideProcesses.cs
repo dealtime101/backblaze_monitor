@@ -25,7 +25,8 @@ internal static class ProcessRun
         if (!p.WaitForExit(timeoutMs))
         {
             Kill(p);
-            return new Result(true, -1, "", "");
+            // The kill closes the pipes: what was written before it is the diagnosis
+            return new Result(true, -1, outTask.Wait(1000) ? outTask.Result : "", err.Wait(1000) ? err.Result : "");
         }
 
         p.WaitForExit(KillWaitMs); // the exit code is only valid after this
@@ -72,7 +73,7 @@ internal static class QosReader
             Arguments = "-NoProfile -NonInteractive -EncodedCommand " + EncodedCommand.Encode(QosReadResult.GetScript()),
         };
         var r = ProcessRun.Run(psi, TimeoutMs);
-        if (r.TimedOut) throw new TimeoutException($"QoS read: no answer after {TimeoutMs / 1000} s");
+        if (r.TimedOut) throw new TimeoutException($"QoS read: no answer after {TimeoutMs / 1000} s. {PowerShellError.Text(r.Error)}".Trim());
         if (r.ExitCode != 0) throw new InvalidOperationException($"QoS read: PowerShell exited with {r.ExitCode}. {PowerShellError.Text(r.Error)}".Trim());
         return QosReadResult.Parse(r.Output);
     }
@@ -101,7 +102,7 @@ internal static class VacationSsh
             };
             foreach (var a in Vacation.SshArguments(host, key, command)) psi.ArgumentList.Add(a);
             var r = ProcessRun.Run(psi, Vacation.TimeoutMs);
-            if (r.TimedOut) return (false, "timeout", -1);
+            if (r.TimedOut) return (false, ("timeout " + r.Output + " " + r.Error).Trim(), -1);
             return (r.ExitCode == 0, (r.Output + " " + r.Error).Trim(), r.ExitCode);
         }
         catch (Exception ex)
