@@ -1033,5 +1033,9 @@ internal sealed partial class MainForm : Form, ITrayHost
         {
             Process.Start(new ProcessStartInfo(dir) { UseShellExecute = true });
         }
+        else
+        {
+            Msg("The file and its folder can no longer be found:\n" + path, "Last files sent", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
     }
 }
