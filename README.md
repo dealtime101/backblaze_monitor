@@ -10,6 +10,7 @@ A small Windows tile that watches the **Backblaze** backup service (`bzserv`): s
 - **Current upload rate**, all threads combined (sum of the bytes completed over 2 minutes), in Mbps or MB/s (click to switch).
 - **Graph** over 30 min, 24 h or 7 days (right-click), with a tooltip per time slice.
 - **Remaining files and bytes**, with an estimated finish time; **progress per disk** (click the "Remaining" line); **date of the last complete backup**.
+- **A disk to look at**: the "Remaining" line turns orange when a disk has made no progress for 7 days while others do, or has left the Backblaze reports for 7 days (an external disk unplugged, for example). `DiskAlertDays=` in `settings.txt` sets 1 to 7 days (0 = never), `IgnoreDisks=E,F` leaves disks out; both are read at launch.
 - **Upload limit** by step, or by **time window** (for example 3 Mbps from 8 am to 10 pm), applied through a Windows QoS policy.
 - **Alerts**: the service stopped without going through the tile, or nothing has been sent for a threshold while files are waiting, or no backup has been complete for 7 days (`CompleteAlertDays=` in `settings.txt`, 0 = never; read at launch).
 - Notification-area icon, list of the last files sent, start at sign-in.

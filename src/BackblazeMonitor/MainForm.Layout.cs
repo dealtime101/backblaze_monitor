@@ -35,6 +35,7 @@ internal sealed partial class MainForm
     private Button _btnFiles = null!;
     private ListView _lvFiles = null!;
     private ToolTip _tipNet = null!;
+    private ToolTip _tipGeneral = null!;
 
     private static Label MakeLabel(Font font, Color color, Point at, Size size, string text = "") => new()
     {
@@ -89,7 +90,7 @@ internal sealed partial class MainForm
         if (_appIcon is not null) Icon = _appIcon;
 
         _tipNet = new ToolTip(_components) { AutoPopDelay = 15000 };
-        var tipGeneral = new ToolTip(_components) { AutoPopDelay = 30000 }; // the Limit tip is eight lines
+        var tipGeneral = _tipGeneral = new ToolTip(_components) { AutoPopDelay = 30000 }; // the Limit tip is eight lines
 
         // Status dot and text
         _dot = new StatusDot { Size = new Size(16, 16), Location = new Point(14, 16) };
@@ -144,7 +145,7 @@ internal sealed partial class MainForm
 
         _lblNetStats = MakeLabel(_style.Small, UiStyle.Muted, new Point(14, 158), new Size(272, 16));
         _lblRemain = MakeActionLabel(_style.Small, UiStyle.Muted, new Point(14, 176), new Size(272, 16), "", "Remaining to upload, Enter for the progress per disk", 3);
-        tipGeneral.SetToolTip(_lblRemain, "Click or Enter: progress per disk");
+        tipGeneral.SetToolTip(_lblRemain, RemainTip);
 
         _lblComplete = MakeLabel(_style.Small, UiStyle.Muted, new Point(14, 192), new Size(272, 16));
 

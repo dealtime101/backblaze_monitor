@@ -21,6 +21,15 @@ public sealed record VolumeInfo(string Drive, long Selected, long Remaining);
 /// <param name="C">Finished bytes: selected minus remaining.</param>
 public sealed record VolumeSample(long T, string D, long C);
 
+/// <summary>A disk that needs a look.</summary>
+/// <param name="Drive">Drive letter.</param>
+/// <param name="Missing">true = no longer in the reports, false = it finishes nothing.</param>
+/// <param name="Days">For how many whole days.</param>
+public sealed record DiskAlert(string Drive, bool Missing, int Days)
+{
+    public string Text => $"{Drive}: {(Missing ? "not in the Backblaze reports" : "no progress while other disks move on")} for {Days} {(Days == 1 ? "day" : "days")}";
+}
+
 /// <summary>Reading of the Backblaze report files (text in, values out).</summary>
 public static class BackupReports
 {
@@ -101,14 +110,16 @@ public static class VolumeSamples
     /// <summary>
     /// Adds a sample of FINISHED bytes (selected minus remaining: what Backblaze has sent or attached to a
     /// copy already there) per disk. At most one sample per disk per hour; anything older than 8 days is
-    /// dropped, and so is anything dated in the future (a clock that was ahead): it would block new samples until then.
+    /// dropped (90 days for the newest one of a disk), and so is anything dated in the future (a clock that was ahead): it would block new samples until then.
     /// </summary>
     public static IReadOnlyList<VolumeSample> Add(IEnumerable<VolumeSample> samples, IEnumerable<VolumeInfo> vols, long nowSec)
     {
         var output = new List<VolumeSample>();
-        foreach (var s in samples)
+        var past = samples.Where(s => s.T <= nowSec + 300).ToList(); // 5 min: ordinary clock correction
+        var newest = past.GroupBy(s => s.D, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Max(s => s.T), StringComparer.OrdinalIgnoreCase);
+        foreach (var s in past)
         {
-            if (s.T >= nowSec - BzConstants.VolKeepSec && s.T <= nowSec + 300) output.Add(s); // 5 min: ordinary clock correction
+            if (s.T >= nowSec - (s.T == newest[s.D] ? BzConstants.VolLastSeenSec : BzConstants.VolKeepSec)) output.Add(s);
         }
 
         foreach (var v in vols)
@@ -152,8 +163,58 @@ public static class VolumeSamples
         return up / span;
     }
 
+    /// <summary>
+    /// Disks to look at: one that left the reports, or one with data left that finished nothing for
+    /// <paramref name="limitDays"/> days while another disk did (when nothing goes out at all, the other alerts say
+    /// so). Time without reports (computer or tile off) does not count as a disk doing nothing. The times compared are
+    /// those of the samples, never the clock: an old report read again says nothing about a disk.
+    /// </summary>
+    /// <param name="vols">Disks of the current reports; none = unreadable, which says nothing.</param>
+    /// <param name="limitDays">Threshold in days; 0 = never. More than 7 counts as 7, the samples go no further back.</param>
+    /// <param name="ignored">Letters of the disks to leave out, however separated.</param>
+    public static IReadOnlyList<DiskAlert> GetAlerts(
+        IReadOnlyList<VolumeSample> samples, IReadOnlyList<VolumeInfo> vols, int limitDays, string ignored = "")
+    {
+        var alerts = new List<DiskAlert>();
+        if (limitDays <= 0 || samples.Count == 0 || vols.Count == 0) return alerts;
+        var limit = Math.Min(limitDays, 7) * 86400L;
+
+        var times = samples.Select(s => s.T).Distinct().Order().ToList();
+        var end = times[^1];
+        var start = times[0];
+        for (var i = 1; i < times.Count; i++)
+        {
+            if (times[i] - times[i - 1] > 36 * 3600) start = times[i]; // more than a "once per day" schedule leaves
+        }
+
+        var disks = samples.GroupBy(s => s.D.ToUpperInvariant()).ToDictionary(g => g.Key, g => g.OrderBy(s => s.T).ToList());
+        // When each disk last finished something
+        var lastUp = disks.ToDictionary(d => d.Key, d => d.Value.Zip(d.Value.Skip(1)).Where(p => p.Second.C > p.First.C).Select(p => p.Second.T).DefaultIfEmpty(0).Max());
+
+        foreach (var (drive, list) in disks.OrderBy(d => d.Key, StringComparer.Ordinal))
+        {
+            if (ignored.Contains(drive, StringComparison.OrdinalIgnoreCase)) continue;
+            var vol = vols.FirstOrDefault(v => string.Equals(v.Drive, drive, StringComparison.OrdinalIgnoreCase));
+            if (vol is null)
+            {
+                // A disk with nothing finished had nothing to lose
+                if (list[^1].C > 0 && end - list[^1].T >= limit) alerts.Add(new DiskAlert(drive, true, (int)((end - list[^1].T) / 86400)));
+                continue;
+            }
+
+            var since = Math.Max(Math.Max(list[0].T, start), lastUp[drive]);
+            if (vol.Remaining > 0 && end - since >= limit && lastUp.Any(u => u.Key != drive && u.Value > since))
+            {
+                alerts.Add(new DiskAlert(drive, false, (int)((end - since) / 86400)));
+            }
+        }
+
+        return alerts;
+    }
+
     /// <summary>Text of the "Progress per disk" window (CR LF separated).</summary>
-    public static string GetText(IReadOnlyList<VolumeInfo> vols, IReadOnlyList<VolumeSample> samples, DateTime now)
+    public static string GetText(
+        IReadOnlyList<VolumeInfo> vols, IReadOnlyList<VolumeSample> samples, DateTime now, IReadOnlyList<DiskAlert>? alerts = null)
     {
         if (vols.Count == 0) return "Backblaze report unreadable: no disk";
         var ci = BzConstants.Invariant;
@@ -176,6 +237,13 @@ public static class VolumeSamples
             if (v.Remaining == 0) fin = "up to date";
             else if (rate > 0) fin = Formatting.FormatEta(v.Remaining / rate.Value, now);
             lines.Add($"{v.Drive}:   {pct.ToString("N1", ci),7} %  {Formatting.FormatSize(v.Remaining),10}  {rt,12}   {fin}");
+        }
+
+        if (alerts is { Count: > 0 })
+        {
+            lines.Add("");
+            lines.AddRange(alerts.Select(a => a.Text));
+            lines.Add("To ignore a disk: IgnoreDisks=" + string.Join(',', alerts.Select(a => a.Drive)) + " in settings.txt, read at launch.");
         }
 
         lines.Add("");

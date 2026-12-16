@@ -88,8 +88,15 @@ public class VolumeTests
     public void Samples_one_more_on_the_hour() => Assert.Equal(4, VolumeSamples.Add(S1, V, T0 + 3600).Count);
 
     [Fact]
-    public void Samples_over_8_days_pruned() =>
-        Assert.Empty(VolumeSamples.Add(S1, Array.Empty<VolumeInfo>(), T0 + BzConstants.VolKeepSec + 1));
+    public void Samples_over_8_days_pruned_except_the_newest_of_a_disk()
+    {
+        var two = VolumeSamples.Add(S1, V, T0 + 3600);
+        var later = VolumeSamples.Add(two, Array.Empty<VolumeInfo>(), T0 + BzConstants.VolKeepSec + 1);
+        Assert.Equal(two.Where(s => s.T == T0 + 3600), later);
+        later = VolumeSamples.Add(two, Array.Empty<VolumeInfo>(), T0 + BzConstants.VolKeepSec + 3601);
+        Assert.Equal(2, later.Count); // past 8 days, still there: when the disk was last seen
+        Assert.Empty(VolumeSamples.Add(two, Array.Empty<VolumeInfo>(), T0 + 3600 + BzConstants.VolLastSeenSec + 1));
+    }
 
     [Fact]
     public void Samples_exactly_8_days_kept() =>

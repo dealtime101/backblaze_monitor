@@ -27,6 +27,9 @@ internal sealed partial class MainForm : Form, ITrayHost
     private DateTime _loggedErrorsSince = DateTime.UtcNow;
     private readonly TrayController _tray;
 
+    private const string RemainTip = "Click or Enter: progress per disk";
+    private IReadOnlyList<DiskAlert> _diskAlerts = Array.Empty<DiskAlert>(); // set by the worker, read once its pass is over
+
     private bool _busy;          // a tick is running (its worker thread owns the monitor objects)
     private bool _workerRunning; // BackgroundPass is running on its worker thread: the monitor collections are not readable
     private bool _acting;        // a privileged action or bzcli is running
@@ -132,7 +135,7 @@ internal sealed partial class MainForm : Form, ITrayHost
                 SharedFile.ReadText(BzPaths.RemainPath),
                 SharedFile.ReadText(BzPaths.InfoPath)));
             if (IsDisposed) return;
-            var text = VolumeSamples.GetText(vols, _volumes.Samples, DateTime.Now);
+            var text = VolumeSamples.GetText(vols, _volumes.Samples, DateTime.Now, _diskAlerts);
             VolumeProgressDialog.Show(Visible ? this : null, text, TopMost, _style.Mono);
         }
         catch (Exception ex)
@@ -452,6 +455,7 @@ internal sealed partial class MainForm : Form, ITrayHost
             SharedFile.ReadText(BzPaths.RemainPath),
             SharedFile.ReadText(BzPaths.InfoPath));
         _volumes.Record(vols, DateTimeOffset.Now.ToUnixTimeSeconds());
+        if (vols.Count > 0) _diskAlerts = VolumeSamples.GetAlerts(_volumes.Samples, vols, _settings.DiskAlertDays, _settings.IgnoreDisks);
     }
 
     private void ApplyPass(PassResult r)
@@ -583,7 +587,13 @@ internal sealed partial class MainForm : Form, ITrayHost
     {
         _lblRemain.Text = Formatting.GetRemainingText(
             _remaining.Bytes, _remaining.Files, _monitor.Total / BzConstants.WindowSec, now);
-        _lblRemain.AccessibleName = _lblRemain.Text;
+        // Orange, and said in words too: a "!" on the line, the disks in the tooltip and for a screen reader
+        var disks = string.Join("\n", _diskAlerts.Select(a => a.Text));
+        if (disks.Length > 0) _lblRemain.Text = "! " + _lblRemain.Text;
+        _lblRemain.ForeColor = disks.Length > 0 ? UiStyle.LinkAmber : UiStyle.Muted;
+        _lblRemain.AccessibleName = disks.Length > 0 ? _lblRemain.Text + "\n" + disks : _lblRemain.Text;
+        var tip = disks.Length > 0 ? disks + "\n" + RemainTip : RemainTip;
+        if (_tipGeneral.GetToolTip(_lblRemain) != tip) _tipGeneral.SetToolTip(_lblRemain, tip);
         _lblComplete.Text = _complete.GetText(now.ToUniversalTime());
     }
 

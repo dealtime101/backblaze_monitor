@@ -45,6 +45,9 @@ public static class BzConstants
     /// <summary>Volume samples older than 8 days are dropped.</summary>
     public const long VolKeepSec = 8 * 86400;
 
+    /// <summary>The newest sample of each disk stays longer: it says when a disk that left the reports was last seen.</summary>
+    public const long VolLastSeenSec = 90 * 86400;
+
     /// <summary>Volume pace is computed over 7 days.</summary>
     public const long VolRateSec = 7 * 86400;
 
