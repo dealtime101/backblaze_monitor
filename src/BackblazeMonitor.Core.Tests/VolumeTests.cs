@@ -299,6 +299,27 @@ public class VolumeTests
     }
 
     [Fact]
+    public void Simultaneous_writes_of_one_file_all_succeed_and_old_orphans_go()
+    {
+        var dir = Directory.CreateTempSubdirectory("bbm-atomic-par").FullName;
+        try
+        {
+            var path = Path.Combine(dir, "volumes.txt");
+            var orphan = path + ".999999.tmp";
+            File.WriteAllText(orphan, "x");
+            File.SetLastWriteTimeUtc(orphan, DateTime.UtcNow.AddDays(-2));
+            Parallel.For(0, 800, new ParallelOptions { MaxDegreeOfParallelism = 8 },
+                i => AtomicFile.WriteAllText(path, new string('a', 2000), System.Text.Encoding.ASCII));
+            Assert.Equal(2000, File.ReadAllText(path).Length);
+            Assert.Equal(new[] { path }, Directory.GetFiles(dir));
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
     public void A_write_that_fails_leaves_the_previous_file_whole_and_no_temp_file()
     {
         var dir = Directory.CreateTempSubdirectory("bbm-atomic").FullName;
@@ -307,13 +328,13 @@ public class VolumeTests
             var path = Path.Combine(dir, "volumes.txt");
             Assert.True(VolumeSamples.Save(path, S1));
             var before = File.ReadAllText(path);
-            Directory.CreateDirectory(path + ".tmp"); // the temp name is taken: the write cannot happen
+            Directory.CreateDirectory(AtomicFile.TempPath(path)); // the temp name is taken: the write cannot happen
             Assert.False(VolumeSamples.Save(path, S1.Take(1)));
             Assert.Equal(before, File.ReadAllText(path));
-            Directory.Delete(path + ".tmp");
+            Directory.Delete(AtomicFile.TempPath(path));
             Assert.True(VolumeSamples.Save(path, S1.Take(1)));
             Assert.Single(File.ReadAllLines(path));
-            Assert.False(File.Exists(path + ".tmp"));
+            Assert.False(File.Exists(AtomicFile.TempPath(path)));
         }
         finally
         {

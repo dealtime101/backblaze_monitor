@@ -287,9 +287,9 @@ public sealed class LogMonitorTests : IDisposable
         logs.Values.Single().Slots[1L] = 42;
         Assert.True(HistoryFile.Save(_history, logs));
         var before = File.ReadAllText(_history);
-        Assert.False(File.Exists(_history + ".tmp"));
+        Assert.False(File.Exists(AtomicFile.TempPath(_history)));
 
-        Directory.CreateDirectory(_history + ".tmp"); // the temporary file cannot be created
+        Directory.CreateDirectory(AtomicFile.TempPath(_history)); // the temporary file cannot be created
         logs.Values.Single().Slots[2L] = 99;
         Assert.False(HistoryFile.Save(_history, logs));
         Assert.Equal(before, File.ReadAllText(_history));

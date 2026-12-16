@@ -8,10 +8,42 @@ namespace BackblazeMonitor.Core;
 /// </summary>
 public static class AtomicFile
 {
+    private static readonly object Gate = new();
+
+    /// <summary>The temporary neighbour of <paramref name="path"/>: one per process, so two processes never share it.</summary>
+    public static string TempPath(string path) => $"{path}.{Environment.ProcessId}.tmp";
+
     /// <summary>Writes <paramref name="text"/> to <paramref name="path"/>. Throws on failure, the target untouched.</summary>
     public static void WriteAllText(string path, string text, Encoding encoding)
     {
-        var tmp = path + ".tmp";
+        // One write at a time in this process: the threads share the temporary name
+        lock (Gate)
+        {
+            Write(path, text, encoding);
+            DeleteOrphans(path);
+        }
+    }
+
+    // Left by a process killed between the write and the move
+    private static void DeleteOrphans(string path)
+    {
+        try
+        {
+            var dir = Path.GetDirectoryName(Path.GetFullPath(path))!;
+            foreach (var f in Directory.EnumerateFiles(dir, Path.GetFileName(path) + ".*.tmp"))
+            {
+                if (File.GetLastWriteTimeUtc(f) < DateTime.UtcNow.AddDays(-1)) File.Delete(f);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Retried at the next write
+        }
+    }
+
+    private static void Write(string path, string text, Encoding encoding)
+    {
+        var tmp = TempPath(path);
         try
         {
             File.WriteAllText(tmp, text, encoding);

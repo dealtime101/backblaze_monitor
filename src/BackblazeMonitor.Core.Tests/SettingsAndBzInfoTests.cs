@@ -104,14 +104,14 @@ public class SettingsAndBzInfoTests
             var s = new Settings { Period = 1, VacationHost = "nas", VacationKey = "C:\\k" };
             Assert.True(s.Save(path));
             var before = File.ReadAllText(path);
-            Directory.CreateDirectory(path + ".tmp"); // the temp name is taken: the write cannot happen
+            Directory.CreateDirectory(AtomicFile.TempPath(path)); // the temp name is taken: the write cannot happen
             s.Period = 2;
             Assert.False(s.Save(path));
             Assert.Equal(before, File.ReadAllText(path)); // not truncated, not half-written
-            Directory.Delete(path + ".tmp");
+            Directory.Delete(AtomicFile.TempPath(path));
             Assert.True(s.Save(path));
             Assert.Equal(2, Settings.Load(path).Period);
-            Assert.False(File.Exists(path + ".tmp"));
+            Assert.False(File.Exists(AtomicFile.TempPath(path)));
         }
         finally
         {
