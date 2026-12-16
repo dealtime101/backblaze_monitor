@@ -135,7 +135,7 @@ public class ScheduleAndCommandTests
     {
         var c = AgentCommands.GetCommand(@"C:\x\requete.txt", Bits);
         var want =
-            "try {\r\n" +
+            "# install 2\r\ntry {\r\n" +
             @"$s = [IO.File]::OpenRead('C:\x\requete.txt'); $b = New-Object byte[] 64; $n = $s.Read($b, 0, 64); $s.Dispose()" + "\r\n" +
             "$r = [Text.Encoding]::ASCII.GetString($b, 0, $n).Trim()\r\n" +
             "if ($r -ceq 'start') { Start-Service -Name bzserv -ErrorAction Stop; exit 0 }\r\n" +

@@ -111,6 +111,12 @@ public static class AgentCommands
         return sb.ToString();
     }
 
+    /// <summary>
+    /// Number of the installation, part of the encoded command and so of <see cref="IsCurrent"/>. Increase it with
+    /// every change to <see cref="GetSetup"/> or GetFolderSetup: installed agents are then reinstalled.
+    /// </summary>
+    public const int InstallVersion = 2;
+
     /// <summary>The command run by the agent task.</summary>
     /// <param name="agentFile">Path of the request file (requete.txt).</param>
     /// <param name="allowedBits">Bit rates accepted as a request: the menu steps.</param>
@@ -118,7 +124,8 @@ public static class AgentCommands
     {
         var f = EscapeSingleQuoted(agentFile);
         var bits = string.Join(", ", allowedBits.Select(b => "'" + b.ToString(CultureInfo.InvariantCulture) + "'"));
-        var cmd = "try {\r\n" +
+        var cmd = $"# install {InstallVersion}\r\n" +
+                  "try {\r\n" +
                   $"$s = [IO.File]::OpenRead('{f}'); $b = New-Object byte[] 64; $n = $s.Read($b, 0, 64); $s.Dispose()\r\n" +
                   "$r = [Text.Encoding]::ASCII.GetString($b, 0, $n).Trim()\r\n";
         foreach (var a in new[] { ServiceAction.Start, ServiceAction.Stop, ServiceAction.Restart })
