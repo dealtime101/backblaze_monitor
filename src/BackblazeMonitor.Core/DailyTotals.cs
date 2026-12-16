@@ -5,15 +5,18 @@ namespace BackblazeMonitor.Core;
 
 /// <summary>
 /// Bytes sent per day, kept a little over a year in daily.txt ("yyyy-MM-dd bytes" per line): the 15-minute slots
-/// only go back 7 days. A day only ever grows: once its logs have left the slots, its total stays.
+/// only go back 7 days. A day only ever grows: once its logs have left the slots, its total stays. The days the tile did
+/// not see come from <see cref="PastDays"/>; "complete yyyy-MM-dd" in the file says up to when that was done.
 /// </summary>
 public sealed class DailyTotals
 {
-    private const int KeepDays = 400; // 12 calendar months, and some room
+    /// <summary>Days kept: 12 calendar months, and some room.</summary>
+    public const int KeepDays = 400;
+
+    private const string CompleteKey = "complete";
 
     private readonly string? _path;
     private readonly SortedDictionary<DateTime, double> _days = new();
-    private bool _loaded;
     private bool _dirty;
 
     /// <param name="path">Path of daily.txt; <c>null</c> = memory only.</param>
@@ -22,10 +25,29 @@ public sealed class DailyTotals
     /// <summary>Bytes per day, oldest first.</summary>
     public IReadOnlyDictionary<DateTime, double> Days => _days;
 
+    /// <summary>Whether the file has been read (or there is none): until then nothing is written.</summary>
+    public bool Loaded { get; private set; }
+
+    /// <summary>Day up to which the days not seen by the tile were filled in; <c>null</c> = never done.</summary>
+    public DateTime? CompleteTo { get; private set; }
+
+    /// <summary>Adds what <see cref="PastDays"/> found, and saves.</summary>
+    public void Complete(IReadOnlyDictionary<DateTime, double> sums, DateTime upTo, DateTime now)
+    {
+        foreach (var (day, b) in sums)
+        {
+            if (day <= now && day >= now.Date.AddDays(-KeepDays)) Grow(day, b);
+        }
+
+        CompleteTo = upTo;
+        _dirty = true;
+        Save();
+    }
+
     /// <summary>Takes the slots of all the logs into account, before any of them is dropped.</summary>
     public void Note(IEnumerable<IReadOnlyDictionary<long, double>> slotSets, DateTime now)
     {
-        if (!_loaded) Load();
+        if (!Loaded) Load();
         var sums = new Dictionary<DateTime, double>();
         foreach (var slots in slotSets)
         {
@@ -57,7 +79,7 @@ public sealed class DailyTotals
     {
         if (_path is null)
         {
-            _loaded = true;
+            Loaded = true;
             return;
         }
 
@@ -72,7 +94,7 @@ public sealed class DailyTotals
             return;
         }
 
-        _loaded = true;
+        Loaded = true;
         foreach (var line in lines)
         {
             var f = line.Split(' ');
@@ -83,17 +105,23 @@ public sealed class DailyTotals
                 // What was counted meanwhile wins when it is larger
                 if (b > _days.GetValueOrDefault(day)) _days[day] = b;
             }
+            else if (f.Length == 2 && f[0] == CompleteKey
+                && DateTime.TryParseExact(f[1], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var upTo))
+            {
+                CompleteTo = upTo;
+            }
         }
     }
 
     /// <summary>Writes the file when something changed. A failure is reported and tried again at the next save.</summary>
     public void Save()
     {
-        if (!_loaded) Load();
-        if (!_dirty || !_loaded || _path is null) return;
+        if (!Loaded) Load();
+        if (!_dirty || !Loaded || _path is null) return;
         try
         {
             var text = string.Concat(_days.Select(d => string.Create(CultureInfo.InvariantCulture, $"{d.Key:yyyy-MM-dd} {d.Value:F0}\r\n")));
+            if (CompleteTo is { } upTo) text = string.Create(CultureInfo.InvariantCulture, $"{CompleteKey} {upTo:yyyy-MM-dd}\r\n") + text;
             AtomicFile.WriteAllText(_path, text, new UTF8Encoding(false));
             _dirty = false;
         }
@@ -105,7 +133,7 @@ public sealed class DailyTotals
 
     /// <summary>
     /// The last 30 days (one slot per day) or the last 12 calendar months, today included. The average runs from the
-    /// first day on record: the days before the tile was installed are unknown, not empty.
+    /// first day on record: the days before are unknown, not empty.
     /// </summary>
     public HistoryResult Get(bool byMonth, DateTime now)
     {

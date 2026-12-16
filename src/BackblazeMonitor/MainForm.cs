@@ -14,6 +14,7 @@ internal sealed partial class MainForm : Form, ITrayHost
     private readonly Settings _settings;
     private readonly List<QosChoice> _choices = QosChoices.All.ToList();
     private readonly LogMonitor _monitor = new(BzPaths.LogDir, AppPaths.History, AppPaths.Daily);
+    private readonly PastDays _pastDays;
     private readonly RemainingTracker _remaining = new();
     private readonly BzInfoSync _bzSync = new();
     private readonly VolumeSampleStore _volumes = new(AppPaths.Volumes);
@@ -60,6 +61,7 @@ internal sealed partial class MainForm : Form, ITrayHost
     public MainForm()
     {
         _settings = Settings.Load(AppPaths.Settings);
+        _pastDays = new PastDays(_monitor.Daily, from => DoneFiles.Read(BzPaths.DoneDir, from));
         _push = new AlertPush(_settings.AlertUrl, Environment.MachineName);
         BuildLayout();
 
@@ -405,6 +407,7 @@ internal sealed partial class MainForm : Form, ITrayHost
         var read = 0;
         Step("log sample", () => read = _monitor.Sample(now));
         Step("log refresh", () => _monitor.Refresh(now));
+        Step("past days", () => _pastDays.Tick(now));
         Step("remaining", () =>
         {
             var r = _remaining.Refresh(StampUtc(BzPaths.RemainPath), () => SharedFile.ReadText(BzPaths.RemainPath));
