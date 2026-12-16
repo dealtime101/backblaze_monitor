@@ -50,7 +50,8 @@ public static class Formatting
         var ci = BzConstants.Invariant;
         if (sec < 86400)
         {
-            var end = now.AddSeconds(sec);
+            // A local time is added to in UTC: AddSeconds on it ignores a clock change before the end
+            var end = now.Kind == DateTimeKind.Local ? now.ToUniversalTime().AddSeconds(sec).ToLocalTime() : now.AddSeconds(sec);
             var hhmm = end.ToString("HH':'mm", ci);
             return end.Date == now.Date ? "done " + hhmm : "done tomorrow " + hhmm;
         }
