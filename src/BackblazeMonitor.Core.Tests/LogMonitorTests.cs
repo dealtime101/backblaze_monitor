@@ -465,6 +465,18 @@ public sealed class LogMonitorTests : IDisposable
         Assert.Single(m.Points);
     }
 
+    [Theory]
+    [InlineData("24.log garbage\r\n")]
+    [InlineData("24.log 6389 77")]
+    public void A_damaged_history_file_does_not_replace_the_bak(string damaged)
+    {
+        File.WriteAllText(_history + ".bak", "good");
+        File.WriteAllText(_history, damaged);
+        Assert.True(HistoryFile.Save(_history, new Dictionary<string, LogEntry>()));
+        Assert.Equal("good", File.ReadAllText(_history + ".bak"));
+        Assert.Equal(damaged, File.ReadAllText(_history + ".damaged"));
+    }
+
     [Fact]
     public void Saving_keeps_the_previous_history_file_as_bak()
     {

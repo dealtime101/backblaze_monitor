@@ -125,11 +125,8 @@ public static class HistoryFile
         foreach (var l in lines)
         {
             if (l.Length == 0) continue;
-            var f = l.Split(' ');
-            if (f.Length != 3
-                || !long.TryParse(f[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var t)
-                || !double.TryParse(f[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var b)) continue;
-            var p = Path.Combine(logDir, f[0]);
+            if (!TryParseLine(l, out var name, out var t, out var b)) continue;
+            var p = Path.Combine(logDir, name);
             if (!logs.TryGetValue(p, out var e)) logs[p] = e = new LogEntry();
             e.Slots[t] = b;
         }
@@ -137,13 +134,28 @@ public static class HistoryFile
         return logs;
     }
 
-    // The file about to be replaced is kept as .bak (unless empty): if it ever gets cut or emptied, the slots of
-    // logs that are already zipped can be put back by hand.
+    private static bool TryParseLine(string line, out string name, out long ticks, out double bytes)
+    {
+        var f = line.Split(' ');
+        name = f[0];
+        ticks = 0;
+        bytes = 0;
+        return f.Length == 3
+            && long.TryParse(f[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out ticks)
+            && double.TryParse(f[2], NumberStyles.Float, CultureInfo.InvariantCulture, out bytes);
+    }
+
+    // The file about to be replaced is kept as .bak (unless empty), so the slots of logs that are already zipped
+    // can be put back by hand. A damaged one (a rejected line, or cut before its last line end) is set aside
+    // as .damaged instead: it must not replace the last good copy.
     private static void KeepBackup(string historyPath)
     {
         try
         {
-            if (new FileInfo(historyPath) is { Exists: true, Length: > 0 }) File.Copy(historyPath, historyPath + ".bak", overwrite: true);
+            if (new FileInfo(historyPath) is not { Exists: true, Length: > 0 }) return;
+            var text = File.ReadAllText(historyPath);
+            var sound = text.EndsWith('\n') && text.Split('\n').Select(l => l.TrimEnd('\r')).All(l => l.Length == 0 || TryParseLine(l, out _, out _, out _));
+            File.Copy(historyPath, historyPath + (sound ? ".bak" : ".damaged"), overwrite: true);
         }
         catch
         {
