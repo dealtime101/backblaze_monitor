@@ -19,6 +19,8 @@ public static class Elapsed
     {
         // MinValue stands for "never": converting it would fall below the representable range
         if (local <= DateTime.MinValue.AddDays(2)) return local;
+        // A Local value knows which side of the repeated fall-back hour it is on; Unspecified would forget it
+        if (local.Kind == DateTimeKind.Local && zone.Equals(TimeZoneInfo.Local)) return local.ToUniversalTime();
         var unspecified = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
         if (zone.IsInvalidTime(unspecified)) unspecified = unspecified.AddHours(1); // the skipped hour of spring forward
         return TimeZoneInfo.ConvertTimeToUtc(unspecified, zone);

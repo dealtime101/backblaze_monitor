@@ -13,6 +13,10 @@ public class AlertsTests
     {
         var toronto = TimeZoneInfo.FindSystemTimeZoneById("America/Toronto");
         // spring forward 2026-03-08 02:00 -> 03:00: 01:30 to 03:30 is one hour, not two
+        // 01:59 daylight time, then 01:02 standard time: the Local kind carries which of the two 01:xx it is.
+        // Meaningful on a machine whose zone falls back that night (TZ=America/Toronto), trivial elsewhere
+        var before = new DateTime(2026, 11, 1, 5, 59, 0, DateTimeKind.Utc);
+        Assert.Equal(3, Elapsed.Minutes(before.ToLocalTime(), before.AddMinutes(3).ToLocalTime()));
         Assert.Equal(60, Elapsed.Minutes(new DateTime(2026, 3, 8, 1, 30, 0), new DateTime(2026, 3, 8, 3, 30, 0), toronto));
         // fall back 2026-11-01 02:00 -> 01:00: 00:30 to 02:30 is three hours, not two
         Assert.Equal(180, Elapsed.Minutes(new DateTime(2026, 11, 1, 0, 30, 0), new DateTime(2026, 11, 1, 2, 30, 0), toronto));
