@@ -16,6 +16,20 @@ internal sealed class ActionLabel : Label
     /// <summary>Enter or Space pressed while the label has the focus.</summary>
     public event EventHandler? Activated;
 
+    // The announced button role needs a default action, or "invoke" from a screen reader or voice control does
+    // nothing: a plain Label's accessible object has none (BAC597.74)
+    protected override AccessibleObject CreateAccessibilityInstance() => new ActionAccessibleObject(this);
+
+    private sealed class ActionAccessibleObject(ActionLabel owner) : ControlAccessibleObject(owner)
+    {
+        public override string DefaultAction => "Press";
+
+        public override void DoDefaultAction()
+        {
+            if (owner.Enabled) owner.Activated?.Invoke(owner, EventArgs.Empty);
+        }
+    }
+
     protected override bool IsInputKey(Keys keyData) => keyData is Keys.Enter or Keys.Space || base.IsInputKey(keyData);
 
     protected override void OnKeyDown(KeyEventArgs e)
