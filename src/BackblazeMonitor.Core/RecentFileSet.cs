@@ -42,7 +42,11 @@ public sealed class RecentFileSet
     /// Sets or overwrites the time of one path, without comparing with the time it already has (unlike
     /// <see cref="Merge"/>, where the newest wins). It does not empty the set.
     /// </summary>
-    public void Set(string path, DateTime time) => _items[path] = time;
+    public void Set(string path, DateTime time)
+    {
+        _items.Remove(path); // otherwise the case-insensitive key keeps its old spelling
+        _items[path] = time;
+    }
 
     /// <summary>Removes a path.</summary>
     public bool Remove(string path) => _items.Remove(path);

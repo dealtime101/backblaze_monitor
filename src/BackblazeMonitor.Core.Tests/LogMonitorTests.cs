@@ -506,6 +506,7 @@ public sealed class LogMonitorTests : IDisposable
         set.Set(@"C:\A.BIN", T("2026-10-01 08:00:00")); // same path (case-insensitive), older: Set overwrites
         Assert.Equal(T("2026-10-01 08:00:00"), set[@"C:\a.bin"]);
         Assert.Equal(2, set.Count); // nothing was emptied
+        Assert.Contains(set.Rows(), r => r.Path == @"C:\A.BIN"); // the latest spelling, like Merge
         set.Merge(new[] { new RecentFile(T("2026-10-01 07:00:00"), @"C:\a.bin") }); // Merge keeps the newest
         Assert.Equal(T("2026-10-01 08:00:00"), set[@"C:\a.bin"]);
     }
