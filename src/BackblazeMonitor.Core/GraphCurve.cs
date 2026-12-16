@@ -68,6 +68,7 @@ public static class GraphCurve
         // Right edge: extend if it is still transmitting, otherwise drop
         var yEnd = (float)baseY;
         if (RateCalculator.IsSending(pts[^1], now)) yEnd = seq[^1].Y;
+        else seq.Add(new GraphPoint(seq[^1].X, baseY)); // straight down at the last block, like a gap
         seq.Add(new GraphPoint(w, yEnd));
         return seq;
     }

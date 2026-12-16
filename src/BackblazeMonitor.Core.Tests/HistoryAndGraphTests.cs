@@ -222,7 +222,7 @@ public class HistoryAndGraphTests
     public void Slow_curve_continuous_right_edge_held() => Assert.Equal("0,36 181,36 181,21 227,28 272,28", Curve(Lents, "11:50"));
 
     [Fact]
-    public void Slow_curve_right_edge_at_zero_upload_stopped() => Assert.Equal("0,36 127,36 127,21 172,28 272,36", Curve(Lents, "11:56"));
+    public void Slow_curve_right_edge_at_zero_upload_stopped() => Assert.Equal("0,36 127,36 127,21 172,28 172,36 272,36", Curve(Lents, "11:56"));
 
     // BAC466.28: the curve and the peak took the rate of ONE block, the current rate is the sum of the threads.
     // Three 10 MB blocks at 400 kbps (209.7 s each) ending at t0, t0+10 and t0+20: 3 in flight at t0, then 2, then 1
@@ -263,7 +263,7 @@ public class HistoryAndGraphTests
             GraphCurve.GetHit(Trois, null, 0, (1800 - 30) / 1800.0 * 272, 272, Tp.AddSeconds(30), true)!.Text);
 
     [Fact]
-    public void Curve_a_real_gap_drops_back_to_zero() => Assert.Equal("0,36 91,36 91,22 95,7 95,36 181,36 181,29 272,36", Curve(Pts, "12:00"));
+    public void Curve_a_real_gap_drops_back_to_zero() => Assert.Equal("0,36 91,36 91,22 95,7 95,36 181,36 181,29 181,36 272,36", Curve(Pts, "12:00"));
 
     [Fact]
     public void Blocks_older_than_the_window_are_left_off_the_curve_and_do_not_set_the_scale()
