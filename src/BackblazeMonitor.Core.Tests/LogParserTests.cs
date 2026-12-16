@@ -183,7 +183,7 @@ public class LogParserTests
         using var ms = new MemoryStream(Encoding.UTF8.GetBytes(new string('x', 100) + "\nok\n"));
         var c = LogReader.ReadFrom(ms, 0, 40)!;
         Assert.True(c.More);
-        Assert.Equal(40, c.Pos); // moved on, not stuck at 0
+        Assert.Equal(101, c.Pos); // moved on to just after the line: a saved position follows a line end
     }
 
     [Fact]

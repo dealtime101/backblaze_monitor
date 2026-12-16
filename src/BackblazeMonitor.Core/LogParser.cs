@@ -161,8 +161,27 @@ public static class LogReader
         }
 
         var chunk = ExtractCompleteLines(buf, read, pos);
-        // A cap with no line end inside it (one huge line): skip it, or the same bytes would be read for ever
-        if (more && chunk.Text.Length == 0 && chunk.Pos == pos) chunk = chunk with { Pos = pos + read };
+        // A cap with no line end inside it (one huge line): skip to just after that line, since a saved position
+        // must follow a line end. Not ended yet: the position stays and the pass is over until the file grows
+        if (more && chunk.Text.Length == 0 && chunk.Pos == pos)
+        {
+            var at = pos + read;
+            stream.Seek(at, SeekOrigin.Begin);
+            int n;
+            more = false;
+            while ((n = stream.Read(buf, 0, buf.Length)) > 0)
+            {
+                var i = Array.IndexOf(buf, (byte)10, 0, n);
+                if (i >= 0)
+                {
+                    chunk = chunk with { Pos = at + i + 1 };
+                    more = chunk.Pos < stream.Length;
+                    break;
+                }
+
+                at += n;
+            }
+        }
         return chunk with { Restarted = restarted, More = more };
     }
 
