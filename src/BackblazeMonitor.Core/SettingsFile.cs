@@ -6,7 +6,8 @@ namespace BackblazeMonitor.Core;
 
 /// <summary>
 /// User preferences saved next to the program in settings.txt (UTF-8 without BOM, CR LF; plain keys are the same bytes as ASCII):
-/// <c>TopMost</c>, <c>Units</c>, <c>Period</c>, <c>StallAlertMin</c>, <c>Schedule</c>.
+/// <c>TopMost</c>, <c>Units</c>, <c>Period</c>, <c>StallAlertMin</c>, <c>Schedule</c>, and two optional keys typed by hand:
+/// <c>VacationHost</c>, <c>VacationKey</c>.
 /// The launch-at-sign-in state is deliberately not here: it is the Startup shortcut itself.
 /// </summary>
 public sealed class Settings
