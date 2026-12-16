@@ -118,6 +118,23 @@ internal static class ErrorLog
     }
 }
 
+/// <summary>The disks of this computer.</summary>
+internal static class Disks
+{
+    /// <summary>Whether a disk answers under that letter (unplugged, or locked by BitLocker: no).</summary>
+    public static bool IsConnected(string letter)
+    {
+        try
+        {
+            return new DriveInfo(letter).IsReady;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+}
+
 /// <summary>Waiting that keeps the window alive.</summary>
 internal static class UiWait
 {

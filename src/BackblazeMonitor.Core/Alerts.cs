@@ -33,6 +33,7 @@ public static class Alerts
     public const string StopTitle = "Backblaze stopped";
     public const string StallTitle = "Backblaze is not sending";
     public const string CompleteTitle = "Backup not complete";
+    public const string DiskTitle = "A disk needs a look";
     public const string RecoveredTitle = "Backblaze is back to normal";
     public const string StopMessage = "The service stopped without going through the monitor: backups are suspended.";
 
@@ -154,6 +155,20 @@ public sealed class AlertTracker
         _completeFor = backup.SinceUtc;
         _completeOpen = true;
         return msg;
+    }
+
+    private IReadOnlyList<DiskAlert> _disks = Array.Empty<DiskAlert>();
+
+    /// <summary>
+    /// Compares the disks to look at with those of the last call. Returns the message for the new ones, or
+    /// <c>null</c>, and one line per disk with nothing left to report.
+    /// </summary>
+    public (string? Raised, IReadOnlyList<string> Over) CheckDisks(IReadOnlyList<DiskAlert> now)
+    {
+        var fresh = now.Where(a => !_disks.Any(b => b.Drive == a.Drive && b.Missing == a.Missing)).Select(a => a.Text).ToList();
+        var over = _disks.Where(b => now.All(a => a.Drive != b.Drive)).Select(b => $"Disk {b.Drive}: nothing to report any more.").ToList();
+        _disks = now;
+        return (fresh.Count == 0 ? null : string.Join("\n", fresh), over);
     }
 
     // Alerts given and not over yet

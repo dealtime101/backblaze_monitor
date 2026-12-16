@@ -413,7 +413,7 @@ public class SettingsAndBzInfoTests
         Assert.Equal(180, BzConstants.GapSec);
         Assert.Equal(20, BzConstants.RecentMax);
         Assert.Equal(3600, BzConstants.VolStepSec);
-        Assert.Equal(8 * 86400, BzConstants.VolKeepSec);
+        Assert.Equal(30 * 86400, BzConstants.VolKeepSec);
         Assert.Equal(7 * 86400, BzConstants.VolRateSec);
     }
 }

@@ -23,11 +23,11 @@ public sealed record VolumeSample(long T, string D, long C);
 
 /// <summary>A disk that needs a look.</summary>
 /// <param name="Drive">Drive letter.</param>
-/// <param name="Missing">true = no longer in the reports, false = it finishes nothing.</param>
+/// <param name="Missing">true = unplugged or no longer in the reports, false = it finishes nothing.</param>
 /// <param name="Days">For how many whole days.</param>
 public sealed record DiskAlert(string Drive, bool Missing, int Days)
 {
-    public string Text => $"{Drive}: {(Missing ? "not in the Backblaze reports" : "no progress while other disks move on")} for {Days} {(Days == 1 ? "day" : "days")}";
+    public string Text => $"{Drive}: {(Missing ? "not connected, or not in the Backblaze reports," : "no progress while other disks move on")} for {Days} {(Days == 1 ? "day" : "days")}";
 }
 
 /// <summary>Reading of the Backblaze report files (text in, values out).</summary>
@@ -37,6 +37,9 @@ public static class BackupReports
     private static readonly Regex RemainFiles = new("remainingnumfilesforbackup=\"([0-9]+)\"", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly Regex VolumeTag = new(@"<bzvolume\b[^>]*>", RegexOptions.CultureInvariant);
     private static readonly Regex Digits = new("^[0-9]+$", RegexOptions.CultureInvariant);
+
+    /// <summary>Upper-case letters of the disks chosen for backup, from bzinfo.xml; empty = unreadable.</summary>
+    public static IReadOnlySet<string> ReadChosen(string? info) => ReadLetters(info).Values.ToHashSet();
 
     private static bool TryLong(string s, out long v) =>
         long.TryParse(s.Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out v);
@@ -62,13 +65,7 @@ public static class BackupReports
         return m.Success ? m.Groups[1].Value : null;
     }
 
-    /// <summary>
-    /// Progress per disk. Backblaze writes, per disk, the selected and remaining bytes keyed by
-    /// bzVolumeGuid; the drive letter comes from bzinfo.xml (which also holds the account e-mail: only
-    /// computed values leave this function). A disk with no letter or missing one of the two numbers is
-    /// dropped, never read as 0. Sorted by drive letter.
-    /// </summary>
-    public static IReadOnlyList<VolumeInfo> ReadVolumes(string? total, string? remain, string? info)
+    private static Dictionary<string, string> ReadLetters(string? info)
     {
         var letter = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (Match m in VolumeTag.Matches(info ?? ""))
@@ -79,6 +76,19 @@ public static class BackupReports
             // saved under it would be rejected by VolumeSamples.Read at the next launch
             if (!string.IsNullOrEmpty(g) && p is { Length: >= 2 } && char.IsAsciiLetter(p[0]) && p[1] == ':') letter[g] = p.Substring(0, 1).ToUpperInvariant();
         }
+
+        return letter;
+    }
+
+    /// <summary>
+    /// Progress per disk. Backblaze writes, per disk, the selected and remaining bytes keyed by
+    /// bzVolumeGuid; the drive letter comes from bzinfo.xml (which also holds the account e-mail: only
+    /// computed values leave this function). A disk with no letter or missing one of the two numbers is
+    /// dropped, never read as 0. Sorted by drive letter.
+    /// </summary>
+    public static IReadOnlyList<VolumeInfo> ReadVolumes(string? total, string? remain, string? info)
+    {
+        var letter = ReadLetters(info);
 
         var left = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         foreach (Match m in VolumeTag.Matches(remain ?? ""))
@@ -109,7 +119,7 @@ public static class VolumeSamples
 {
     /// <summary>
     /// Adds a sample of FINISHED bytes (selected minus remaining: what Backblaze has sent or attached to a
-    /// copy already there) per disk. At most one sample per disk per hour; anything older than 8 days is
+    /// copy already there) per disk. At most one sample per disk per hour; anything older than 30 days is
     /// dropped (90 days for the newest one of a disk), and so is anything dated in the future (a clock that was ahead): it would block new samples until then.
     /// </summary>
     public static IReadOnlyList<VolumeSample> Add(IEnumerable<VolumeSample> samples, IEnumerable<VolumeInfo> vols, long nowSec)
@@ -164,28 +174,23 @@ public static class VolumeSamples
     }
 
     /// <summary>
-    /// Disks to look at: one that left the reports, or one with data left that finished nothing for
-    /// <paramref name="limitDays"/> days while another disk did (when nothing goes out at all, the other alerts say
-    /// so). Time without reports (computer or tile off) does not count as a disk doing nothing. The times compared are
-    /// those of the samples, never the clock: an old report read again says nothing about a disk.
+    /// Disks to look at: one that is gone (unplugged, or no longer in the reports), or one with data left that finished
+    /// nothing for <paramref name="limitDays"/> days while another disk did (when nothing goes out at all, the other
+    /// alerts say so). A disk only waiting for its turn should not be caught: the queue read on one machine began with
+    /// one file of each disk. The times compared are those of the samples, never the clock: an old report read again
+    /// says nothing about a disk.
     /// </summary>
-    /// <param name="vols">Disks of the current reports; none = unreadable, which says nothing.</param>
-    /// <param name="limitDays">Threshold in days; 0 = never. More than 7 counts as 7, the samples go no further back.</param>
+    /// <param name="vols">Disks of the current reports that are connected; none = unreadable, which says nothing.</param>
+    /// <param name="limitDays">Threshold in days; 0 = never. The samples go back 30 days: a higher value finds no stuck disk.</param>
     /// <param name="ignored">Letters of the disks to leave out, however separated.</param>
     public static IReadOnlyList<DiskAlert> GetAlerts(
         IReadOnlyList<VolumeSample> samples, IReadOnlyList<VolumeInfo> vols, int limitDays, string ignored = "")
     {
         var alerts = new List<DiskAlert>();
         if (limitDays <= 0 || samples.Count == 0 || vols.Count == 0) return alerts;
-        var limit = Math.Min(limitDays, 7) * 86400L;
+        var limit = limitDays * 86400L;
 
-        var times = samples.Select(s => s.T).Distinct().Order().ToList();
-        var end = times[^1];
-        var start = times[0];
-        for (var i = 1; i < times.Count; i++)
-        {
-            if (times[i] - times[i - 1] > 36 * 3600) start = times[i]; // more than a "once per day" schedule leaves
-        }
+        var end = samples.Max(s => s.T);
 
         var disks = samples.GroupBy(s => s.D.ToUpperInvariant()).ToDictionary(g => g.Key, g => g.OrderBy(s => s.T).ToList());
         // When each disk last finished something
@@ -202,10 +207,12 @@ public static class VolumeSamples
                 continue;
             }
 
-            var since = Math.Max(Math.Max(list[0].T, start), lastUp[drive]);
-            if (vol.Remaining > 0 && end - since >= limit && lastUp.Any(u => u.Key != drive && u.Value > since))
+            var since = Math.Max(list[0].T, lastUp[drive]);
+            // A gap longer than a "once per day" schedule leaves is the computer, the tile or the disk off: not counted
+            var watched = list.Zip(list.Skip(1)).Where(p => p.First.T >= since && p.Second.T - p.First.T <= 36 * 3600).Sum(p => p.Second.T - p.First.T);
+            if (vol.Remaining > 0 && watched >= limit && lastUp.Any(u => u.Key != drive && u.Value > since))
             {
-                alerts.Add(new DiskAlert(drive, false, (int)((end - since) / 86400)));
+                alerts.Add(new DiskAlert(drive, false, (int)(watched / 86400)));
             }
         }
 
@@ -364,6 +371,20 @@ public sealed class VolumeSampleStore
         // so without it a failed write would never be retried (BAC466.35)
         Pending = !VolumeSamples.Save(_path, Samples);
         return Pending ? VolumeRecord.Failed : VolumeRecord.Written;
+    }
+
+    /// <summary>
+    /// Drops the samples of the disks the user took out of the backup: connected, but not chosen any more. A disk that
+    /// is neither connected nor chosen is kept: unplugged and taken out cannot be told apart. Saved by the next record.
+    /// </summary>
+    /// <param name="chosen">Letters chosen for backup; empty = unknown, nothing is dropped.</param>
+    public void ForgetRemoved(IReadOnlySet<string> chosen, Func<string, bool> connected)
+    {
+        if (chosen.Count == 0) return;
+        var gone = Samples.Select(s => s.D.ToUpperInvariant()).Distinct().Where(d => !chosen.Contains(d) && connected(d)).ToHashSet();
+        if (gone.Count == 0) return;
+        Samples = Samples.Where(s => !gone.Contains(s.D.ToUpperInvariant())).ToList();
+        Pending = true;
     }
 
     /// <summary>A save failed and has not been retried successfully yet.</summary>

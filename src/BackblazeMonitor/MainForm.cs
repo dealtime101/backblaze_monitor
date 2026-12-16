@@ -450,10 +450,11 @@ internal sealed partial class MainForm : Form, ITrayHost
     // Called when the report changes (about once an hour): one extra read per hour
     private void RecordVolumes()
     {
-        var vols = BackupReports.ReadVolumes(
-            SharedFile.ReadText(BzPaths.TotalPath),
-            SharedFile.ReadText(BzPaths.RemainPath),
-            SharedFile.ReadText(BzPaths.InfoPath));
+        var info = SharedFile.ReadText(BzPaths.InfoPath);
+        // Backblaze may keep an unplugged disk in its reports: without a sample, its last one says when it was last there
+        var vols = BackupReports.ReadVolumes(SharedFile.ReadText(BzPaths.TotalPath), SharedFile.ReadText(BzPaths.RemainPath), info)
+            .Where(v => Disks.IsConnected(v.Drive)).ToList();
+        _volumes.ForgetRemoved(BackupReports.ReadChosen(info), Disks.IsConnected);
         _volumes.Record(vols, DateTimeOffset.Now.ToUnixTimeSeconds());
         if (vols.Count > 0) _diskAlerts = VolumeSamples.GetAlerts(_volumes.Samples, vols, _settings.DiskAlertDays, _settings.IgnoreDisks);
     }
@@ -479,8 +480,10 @@ internal sealed partial class MainForm : Form, ITrayHost
         if (stall is not null) RaiseAlert(Alerts.StallTitle, stall, now);
         var incomplete = _alerts.CheckComplete(_complete, now.ToUniversalTime());
         if (incomplete is not null) RaiseAlert(Alerts.CompleteTitle, incomplete, now);
+        var disks = _alerts.CheckDisks(_diskAlerts);
+        if (disks.Raised is not null) RaiseAlert(Alerts.DiskTitle, disks.Raised, now);
         // The end of an alert is only sent away: on this screen the tile already shows it
-        foreach (var over in _alerts.TakeRecoveries(_monitor.LastSent, _remaining.Files, _complete)) _push.Add(Alerts.RecoveredTitle, over, now);
+        foreach (var over in _alerts.TakeRecoveries(_monitor.LastSent, _remaining.Files, _complete).Concat(disks.Over)) _push.Add(Alerts.RecoveredTitle, over, now);
         _ = FlushAlertsAsync();
     }
 

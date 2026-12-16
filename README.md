@@ -10,7 +10,7 @@ A small Windows tile that watches the **Backblaze** backup service (`bzserv`): s
 - **Current upload rate**, all threads combined (sum of the bytes completed over 2 minutes), in Mbps or MB/s (click to switch).
 - **Graph** over 30 min, 24 h or 7 days (right-click), with a tooltip per time slice.
 - **Remaining files and bytes**, with an estimated finish time; **progress per disk** (click the "Remaining" line); **date of the last complete backup**.
-- **A disk to look at**: the "Remaining" line turns orange when a disk has made no progress for 7 days while others do, or has left the Backblaze reports for 7 days (an external disk unplugged, for example). `DiskAlertDays=` in `settings.txt` sets 1 to 7 days (0 = never), `IgnoreDisks=E,F` leaves disks out; both are read at launch.
+- **A disk to look at**: the "Remaining" line turns orange and an alert rings when a disk has made no progress for 7 days while others do, or has been unplugged or out of the Backblaze reports for 7 days. Time with the computer or the tile off does not count as "no progress". A disk you take out of the backup while it is connected is forgotten. `DiskAlertDays=` in `settings.txt` sets 1 to 30 days (0 = never), `IgnoreDisks=E,F` leaves disks out; both are read at launch.
 - **Upload limit** by step, or by **time window** (for example 3 Mbps from 8 am to 10 pm), applied through a Windows QoS policy.
 - **Alerts**: the service stopped without going through the tile, or nothing has been sent for a threshold while files are waiting, or no backup has been complete for 7 days (`CompleteAlertDays=` in `settings.txt`, 0 = never; read at launch).
 - Notification-area icon, list of the last files sent, start at sign-in.
@@ -54,7 +54,7 @@ Off by default. Add one line to `settings.txt` while the tile is closed, then st
 AlertUrl=https://ntfy.sh/a-long-name-nobody-can-guess
 ```
 
-Each alert, and then its end, is sent there by POST: plain text (for example for the free **ntfy** phone app), or the JSON that **Discord** and **Slack** webhooks expect. The message holds the computer's name, the time, the alert and at most a number of waiting files: never a file name or a path. Without a connection, it is tried again every 5 minutes as long as the tile runs. Right-click the notification-area icon → *Send a test alert* to check the address. Keep the address to yourself: on a public ntfy server, whoever knows it can read the alerts.
+Each alert, and then its end, is sent there by POST: plain text (for example for the free **ntfy** phone app), or the JSON that **Discord** and **Slack** webhooks expect. The message holds the computer's name, the time, the alert and at most a number of waiting files or a drive letter: never a file name or a path. Without a connection, it is tried again every 5 minutes as long as the tile runs. Right-click the notification-area icon → *Send a test alert* to check the address. Keep the address to yourself: on a public ntfy server, whoever knows it can read the alerts.
 
 The tile has to be running, and the computer on: a computer that is off sends nothing.
 
