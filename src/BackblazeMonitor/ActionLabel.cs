@@ -49,16 +49,17 @@ internal sealed class ActionLabel : Label
         base.OnMouseDown(e);
     }
 
-    protected override void OnEnter(EventArgs e)
+    // Not Enter/Leave: those are not raised when the window loses or regains the focus (BAC597.75)
+    protected override void OnGotFocus(EventArgs e)
     {
         Invalidate();
-        base.OnEnter(e);
+        base.OnGotFocus(e);
     }
 
-    protected override void OnLeave(EventArgs e)
+    protected override void OnLostFocus(EventArgs e)
     {
         Invalidate();
-        base.OnLeave(e);
+        base.OnLostFocus(e);
     }
 
     protected override void OnPaint(PaintEventArgs e)
