@@ -282,8 +282,9 @@ internal sealed class TrayController : IDisposable
     {
         if (color != _color)
         {
-            _color = color;
+            // Remembered only once it is set: a failed icon is tried again on the next call
             _tray.Icon = _icons.Get(color);
+            _color = color;
         }
 
         // Whatever the caller sends is cut to what NotifyIcon accepts, and remembered only once it is set: a
