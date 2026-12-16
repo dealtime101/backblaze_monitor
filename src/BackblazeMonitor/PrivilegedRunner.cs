@@ -118,11 +118,33 @@ internal static class PrivilegedRunner
     // The elevated PowerShell that outlived its wait, if any
     private static Process? _lingering;
 
-    /// <summary>An elevated PowerShell from an earlier action is still running: no new privileged action.</summary>
+    // The agent run that outlived its wait, if any: the task's last run time from before it, and how long ago
+    private static (DateTime Before, Stopwatch Since)? _agentRun;
+
+    private static bool AgentStillRunning()
+    {
+        if (_agentRun is not { } run) return false;
+        (DateTime, int)? last = null;
+        try
+        {
+            last = AgentTaskClient.GetLastRun();
+        }
+        catch
+        {
+            // Unreadable: pending until the task's own time limit has passed
+        }
+
+        if (AgentRun.IsPending(run.Before, last, run.Since.Elapsed)) return true;
+        _agentRun = null;
+        return false;
+    }
+
+    /// <summary>An elevated PowerShell or an agent run from an earlier action is still going: no new privileged action.</summary>
     public static bool StillRunning
     {
         get
         {
+            if (AgentStillRunning()) return true;
             if (_lingering is null) return false;
             try
             {
@@ -150,8 +172,8 @@ internal static class PrivilegedRunner
         var command = elevatedCommand;
         if (request is not null)
         {
-            var ok = RunAgent(request);
-            if (ok is not null) return ActionOutcomes.FromBool(ok.Value);
+            var agent = RunAgent(request);
+            if (agent is not null) return agent.Value;
             command = GetAgentSetup() + command;
         }
 
@@ -196,11 +218,12 @@ internal static class PrivilegedRunner
     }
 
     /// <summary>
-    /// Runs the request through the agent: true/false according to its result, <c>null</c> when the agent is
+    /// Runs the request through the agent: done or failed according to its result, unknown when it has not finished
+    /// in time, <c>null</c> when the agent is
     /// missing, is no longer the one for this version (folder moved, new build) or refuses to start: it must
     /// be (re)installed. Wait capped at 60 s.
     /// </summary>
-    private static bool? RunAgent(string request)
+    private static ActionOutcome? RunAgent(string request)
     {
         var installed = AgentTaskClient.GetArguments();
         if (installed is null || !AgentCommands.IsCurrent(installed, AppPaths.AgentFile, AgentBits())) return null;
@@ -237,7 +260,7 @@ internal static class PrivilegedRunner
             try
             {
                 var (lastRun, lastResult) = AgentTaskClient.GetLastRun();
-                if (AgentRun.IsFinished(before, lastRun, lastResult)) return AgentRun.Succeeded(lastResult);
+                if (AgentRun.IsFinished(before, lastRun, lastResult)) return ActionOutcomes.FromBool(AgentRun.Succeeded(lastResult));
             }
             catch
             {
@@ -245,7 +268,9 @@ internal static class PrivilegedRunner
             }
         }
 
-        return false;
+        // It may yet apply the change: not a failure, and no new request is written over this one meanwhile
+        _agentRun = (before, Stopwatch.StartNew());
+        return ActionOutcome.Unknown;
     }
 
     /// <summary>

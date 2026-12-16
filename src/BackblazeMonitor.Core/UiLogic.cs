@@ -185,6 +185,16 @@ public static class StartupApproved
 /// <summary>Reading of the SYSTEM agent's run: when did the request we started finish, and how.</summary>
 public static class AgentRun
 {
+    /// <summary>
+    /// Whether a run that outlived its wait must still be treated as going. Past 6 minutes it is over whatever the
+    /// scheduler says: the task is registered with a 5-minute execution time limit.
+    /// </summary>
+    /// <param name="before">Last run time of the task before the request.</param>
+    /// <param name="last">Last run time and result now; <c>null</c> = unreadable.</param>
+    /// <param name="waited">Time since the wait gave up.</param>
+    public static bool IsPending(DateTime before, (DateTime LastRun, int LastResult)? last, TimeSpan waited) =>
+        waited < TimeSpan.FromMinutes(6) && (last is not { } l || !IsFinished(before, l.LastRun, l.LastResult));
+
     /// <summary><c>LastTaskResult</c> while the task is running (SCHED_S_TASK_RUNNING).</summary>
     public const int RunningResult = 267009;
 
