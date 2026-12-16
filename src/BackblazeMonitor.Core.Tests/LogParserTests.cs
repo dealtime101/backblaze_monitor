@@ -184,6 +184,11 @@ public class LogParserTests
         var c = LogReader.ReadFrom(ms, 0, 40)!;
         Assert.True(c.More);
         Assert.Equal(101, c.Pos); // moved on to just after the line: a saved position follows a line end
+        c = LogReader.ReadFrom(ms, c.Pos, 40)!;
+        Assert.False(c.Restarted);
+        Assert.Equal("ok\n", c.Text);
+        Assert.False(c.More);
+        Assert.Equal(104, c.Pos);
     }
 
     [Fact]
