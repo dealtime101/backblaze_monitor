@@ -18,7 +18,10 @@ internal static class StartupShortcut
     private static string? ExePath => StartupApproved.IsDotnetHost(Environment.ProcessPath) ? null : Environment.ProcessPath;
 
     /// <summary>On when the shortcut exists and is not disabled.</summary>
-    public static bool IsEnabled()
+    public static bool IsEnabled() => Read() ?? false;
+
+    // null = the state could not be read
+    private static bool? Read()
     {
         try
         {
@@ -26,9 +29,10 @@ internal static class StartupShortcut
             using var key = Registry.CurrentUser.OpenSubKey(ApprovedKey);
             return StartupApproved.IsEnabled(true, key?.GetValue(FileName));
         }
-        catch
+        catch (Exception ex)
         {
-            return false;
+            ErrorLog.Write("startup shortcut state", ex);
+            return null;
         }
     }
 
@@ -41,7 +45,8 @@ internal static class StartupShortcut
     {
         try
         {
-            if (IsEnabled())
+            // A shortcut whose state cannot be read is removed, not rewritten
+            if (Read() ?? File.Exists(LinkPath))
             {
                 File.Delete(LinkPath);
                 return !File.Exists(LinkPath);
