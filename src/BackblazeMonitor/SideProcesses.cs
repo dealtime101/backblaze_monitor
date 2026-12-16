@@ -139,24 +139,42 @@ internal static class BzCli
             };
             using var p = Process.Start(psi);
             if (p is null) return BzAutoOutcome.Failed;
-            // Drain both pipes so a chatty tool cannot block on a full buffer
-            p.OutputDataReceived += (_, _) => { };
-            p.ErrorDataReceived += (_, _) => { };
+            // Both pipes are drained so a chatty tool cannot block on a full buffer; the first 4 KB are kept for the log
+            var said = new System.Text.StringBuilder();
+            void Keep(object _, DataReceivedEventArgs e)
+            {
+                lock (said)
+                {
+                    if (e.Data is not null && said.Length < 4096) said.AppendLine(e.Data);
+                }
+            }
+
+            string Said()
+            {
+                lock (said) return said.ToString().Trim();
+            }
+
+            p.OutputDataReceived += Keep;
+            p.ErrorDataReceived += Keep;
             p.BeginOutputReadLine();
             p.BeginErrorReadLine();
             if (!UiWait.Until(() => p.HasExited, TimeoutMs))
             {
                 // Bounded: a child that inherited the pipes would keep a plain WaitForExit() from ever returning
                 ProcessRun.Kill(p);
+                ErrorLog.Write("bzcli", new TimeoutException($"no answer after {TimeoutMs / 1000} s. {Said()}"));
                 return BzAutoOutcome.TimedOut;
             }
 
             // The process has exited; the pipes may still be held by a child: the exit code is valid now
             p.WaitForExit(ProcessRun.KillWaitMs);
-            return p.ExitCode == 0 ? BzAutoOutcome.Done : BzAutoOutcome.Failed;
+            if (p.ExitCode == 0) return BzAutoOutcome.Done;
+            ErrorLog.Write("bzcli", new InvalidOperationException($"exited with {p.ExitCode}. {Said()}"));
+            return BzAutoOutcome.Failed;
         }
-        catch
+        catch (Exception ex)
         {
+            ErrorLog.Write("bzcli", ex);
             return BzAutoOutcome.Failed;
         }
         finally
