@@ -6,8 +6,8 @@ namespace BackblazeMonitor.Core;
 
 /// <summary>
 /// User preferences saved next to the program in settings.txt (UTF-8 without BOM, CR LF; plain keys are the same bytes as ASCII):
-/// <c>TopMost</c>, <c>Units</c>, <c>Period</c>, <c>StallAlertMin</c>, <c>CompleteAlertDays</c>, <c>Schedule</c>, and two optional keys typed by hand:
-/// <c>VacationHost</c>, <c>VacationKey</c>.
+/// <c>TopMost</c>, <c>Units</c>, <c>Period</c>, <c>StallAlertMin</c>, <c>CompleteAlertDays</c>, <c>Schedule</c>, and three optional keys typed by hand:
+/// <c>VacationHost</c>, <c>VacationKey</c>, <c>AlertUrl</c>.
 /// The launch-at-sign-in state is deliberately not here: it is the Startup shortcut itself.
 /// </summary>
 public sealed class Settings
@@ -23,8 +23,10 @@ public sealed class Settings
     private static readonly Regex ScheduleRx = new(Start + "Schedule" + Eq + "([^\r\n]*)", Opt);
     private static readonly Regex TopMostRx = new(Start + "TopMost" + Eq + "True", Opt);
     private static readonly Regex VacHostRx = new(Start + "VacationHost" + Eq + "([^\r\n]*)", Opt);
-    private static readonly Regex KnownKey = new(Start + "(TopMost|Units|Period|StallAlertMin|CompleteAlertDays|Schedule|VacationHost|VacationKey)" + Eq, Opt);
+    private static readonly Regex KnownKey = new(Start + "(TopMost|Units|Period|StallAlertMin|CompleteAlertDays|Schedule|VacationHost|VacationKey|AlertUrl)" + Eq, Opt);
     private static readonly Regex VacKeyRx = new(Start + "VacationKey" + Eq + "([^\r\n]*)", Opt);
+
+    private static readonly Regex AlertUrlRx = new(Start + "AlertUrl" + Eq + "([^\r\n]*)", Opt);
 
     // Properties set since the load: the others still hold what was read, or the defaults if nothing could be read
     private readonly HashSet<string> _changed = new();
@@ -67,6 +69,10 @@ public sealed class Settings
     public string VacationKey { get => _vacationKey; set => Change(ref _vacationKey, value); }
     private string _vacationKey = "";
 
+    /// <summary>Address that receives the alerts by POST; empty = none. Edited by hand.</summary>
+    public string AlertUrl { get => _alertUrl; set => Change(ref _alertUrl, value); }
+    private string _alertUrl = "";
+
     /// <summary>Whether the vacation mode is set up (both keys present and usable).</summary>
     public bool VacationEnabled => Vacation.IsConfigured(VacationHost, VacationKey);
 
@@ -90,6 +96,8 @@ public sealed class Settings
         if (m.Success) s.VacationHost = m.Groups[1].Value.Trim();
         m = VacKeyRx.Match(cfg);
         if (m.Success) s.VacationKey = m.Groups[1].Value.Trim();
+        m = AlertUrlRx.Match(cfg);
+        if (m.Success) s.AlertUrl = m.Groups[1].Value.Trim();
         s._changed.Clear();
         return s;
     }
@@ -109,6 +117,7 @@ public sealed class Settings
         // Hand-edited, kept as found: written back only when present, so a plain file stays plain
         if (VacationHost.Length > 0) lines.Add("VacationHost=" + VacationHost);
         if (VacationKey.Length > 0) lines.Add("VacationKey=" + VacationKey);
+        if (AlertUrl.Length > 0) lines.Add("AlertUrl=" + AlertUrl);
         return lines;
     }
 
@@ -138,12 +147,12 @@ public sealed class Settings
 
     /// <summary>
     /// Writes settings.txt (UTF-8 without BOM). Returns whether it was written. After a failed load it first reads the file
-    /// again: the hand-edited keys (vacation) are taken from it when they are empty here, and nothing is written
+    /// again: the hand-edited keys (vacation, AlertUrl) are taken from it when they are empty here, and nothing is written
     /// while it cannot be read.
     /// </summary>
     public bool Save(string path)
     {
-        // Read again even after a good load: the vacation keys are edited by hand, possibly while this runs
+        // Read again even after a good load: the vacation keys and AlertUrl are edited by hand, possibly while this runs
         var kept = "";
         if (LoadFailed || File.Exists(path))
         {
@@ -161,6 +170,7 @@ public sealed class Settings
                 if (LoadFailed && !_changed.Contains(nameof(Schedule))) _schedule = disk.Schedule;
                 if (!_changed.Contains(nameof(VacationHost))) _vacationHost = disk.VacationHost;
                 if (!_changed.Contains(nameof(VacationKey))) _vacationKey = disk.VacationKey;
+                if (!_changed.Contains(nameof(AlertUrl))) _alertUrl = disk.AlertUrl;
                 LoadFailed = false;
             }
             catch (Exception ex)

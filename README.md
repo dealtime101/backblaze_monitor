@@ -45,6 +45,18 @@ Both are off unless you set them up; most people never need them.
 
   The remote end must answer `status`, `off` and `on <hours>` (hours from 1, 4, 8, 12, 24, 48, 72, 336) and nothing else: the tile sends nothing outside that list. `ssh.exe` (Windows OpenSSH, found in `System32\\OpenSSH` or in a folder of the PATH other than the program's folder) is run by its full path.
 
+## Optional: alerts on your phone
+
+Off by default. Add one line to `settings.txt` while the tile is closed, then start it:
+
+```ini
+AlertUrl=https://ntfy.sh/a-long-name-nobody-can-guess
+```
+
+Each alert, and then its end, is sent there by POST: plain text (for example for the free **ntfy** phone app), or the JSON that **Discord** and **Slack** webhooks expect. The message holds the computer's name, the time, the alert and at most a number of waiting files: never a file name or a path. Without a connection, it is tried again every 5 minutes as long as the tile runs. Right-click the notification-area icon → *Send a test alert* to check the address. Keep the address to yourself: on a public ntfy server, whoever knows it can read the alerts.
+
+The tile has to be running, and the computer on: a computer that is off sends nothing.
+
 ## Files written
 
 Next to the exe: `settings.txt` (preferences), `historique.txt` (15-minute slices of the last 7 days), `volumes.txt` (per-disk progress), `complete.txt` (date of the last complete backup), and `error.log` if something goes wrong. They are specific to each machine; delete them to start from scratch.

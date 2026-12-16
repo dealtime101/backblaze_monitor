@@ -19,6 +19,7 @@ internal sealed partial class MainForm : Form, ITrayHost
     private readonly VolumeSampleStore _volumes = new(AppPaths.Volumes);
     private readonly CompleteBackup _complete = new(AppPaths.Complete);
     private readonly AlertTracker _alerts = new();
+    private readonly AlertPush _push;
     private readonly LimitMessageState _limitMsg = new();
     private readonly QosReadPacer _qosPacer = new();
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = BzConstants.TickMs };
@@ -55,6 +56,7 @@ internal sealed partial class MainForm : Form, ITrayHost
     public MainForm()
     {
         _settings = Settings.Load(AppPaths.Settings);
+        _push = new AlertPush(_settings.AlertUrl, Environment.MachineName);
         BuildLayout();
 
         // Preferences first (units, period, pin), handlers after: checking the pin must not save
@@ -304,6 +306,7 @@ internal sealed partial class MainForm : Form, ITrayHost
         {
             _timer.Dispose();
             _components.Dispose();
+            _push.Dispose();
         }
 
         base.Dispose(disposing);
@@ -469,9 +472,49 @@ internal sealed partial class MainForm : Form, ITrayHost
         }
 
         var stall =_alerts.CheckStall(_monitor.LastSent, _remaining.Files, _bzSync.Info.Schedule, now);
-        if (stall is not null) _tray.Balloon(Alerts.StallTitle, stall, ToolTipIcon.Warning);
+        if (stall is not null) RaiseAlert(Alerts.StallTitle, stall, now);
         var incomplete = _alerts.CheckComplete(_complete, now.ToUniversalTime());
-        if (incomplete is not null) _tray.Balloon(Alerts.CompleteTitle, incomplete, ToolTipIcon.Warning);
+        if (incomplete is not null) RaiseAlert(Alerts.CompleteTitle, incomplete, now);
+        // The end of an alert is only sent away: on this screen the tile already shows it
+        foreach (var over in _alerts.TakeRecoveries(_monitor.LastSent, _remaining.Files, _complete)) _push.Add(Alerts.RecoveredTitle, over, now);
+        _ = FlushAlertsAsync();
+    }
+
+    private void RaiseAlert(string title, string text, DateTime now)
+    {
+        _tray.Balloon(title, text, ToolTipIcon.Warning);
+        _push.Add(title, text, now); // leaves at the end of the pass
+    }
+
+    private async Task FlushAlertsAsync()
+    {
+        try
+        {
+            if (await _push.FlushAsync(DateTime.UtcNow) is { } error) LogOnce("alert address", error);
+        }
+        catch (Exception ex)
+        {
+            LogOnce("alert address", ex);
+        }
+    }
+
+    bool ITrayHost.AlertUrlEnabled => _push.Enabled;
+
+    void ITrayHost.TestAlertUrl() => _ = TestAlertUrlAsync();
+
+    private async Task TestAlertUrlAsync()
+    {
+        try
+        {
+            var error = await _push.TestAsync(DateTime.Now);
+            if (IsDisposed) return;
+            if (error is null) _tray.Balloon("Test alert sent", "Check that it arrived.", ToolTipIcon.Info);
+            else _tray.Balloon("Test alert not sent", error, ToolTipIcon.Error);
+        }
+        catch (Exception ex)
+        {
+            LogOnce("alert test", ex);
+        }
     }
 
     // ---------- Rendering ----------
@@ -615,7 +658,7 @@ internal sealed partial class MainForm : Form, ITrayHost
         if (statusForAlerts is not null)
         {
             var msg = _alerts.OnServiceStatus(statusForAlerts, now, witness);
-            if (msg is not null) _tray.Balloon(Alerts.StopTitle, msg, ToolTipIcon.Warning);
+            if (msg is not null) RaiseAlert(Alerts.StopTitle, msg, now);
         }
     }
 

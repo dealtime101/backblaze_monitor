@@ -162,6 +162,11 @@ internal interface ITrayHost
     /// <summary>Asks for a fresh read of the vacation state (answered later, through <see cref="TrayController.UpdateVacation"/>).</summary>
     void RefreshVacation();
 
+    /// <summary>AlertUrl is filled in (settings.txt): its test entry exists.</summary>
+    bool AlertUrlEnabled { get; }
+
+    void TestAlertUrl();
+
     bool IsStartupEnabled();
 
     void ToggleStartup();
@@ -231,7 +236,15 @@ internal sealed class TrayController : IDisposable
             items.Add(_vac);
         }
 
-        items.AddRange(new ToolStripItem[] { _units, vols, _graph, new ToolStripSeparator(), _logon, quit });
+        items.AddRange(new ToolStripItem[] { _units, vols, _graph, new ToolStripSeparator() });
+        if (host.AlertUrlEnabled)
+        {
+            var test = new ToolStripMenuItem("Send a test alert");
+            test.Click += (_, _) => Safe(host.TestAlertUrl);
+            items.Add(test);
+        }
+
+        items.AddRange(new ToolStripItem[] { _logon, quit });
         _menu.Items.AddRange(items.ToArray());
 
         show.Click += (_, _) => Safe(host.ShowTile);

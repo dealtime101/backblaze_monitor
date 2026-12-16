@@ -33,6 +33,7 @@ public static class Alerts
     public const string StopTitle = "Backblaze stopped";
     public const string StallTitle = "Backblaze is not sending";
     public const string CompleteTitle = "Backup not complete";
+    public const string RecoveredTitle = "Backblaze is back to normal";
     public const string StopMessage = "The service stopped without going through the monitor: backups are suspended.";
 
     /// <summary>
@@ -151,7 +152,40 @@ public sealed class AlertTracker
         var msg = Alerts.GetCompleteAlert(backup, CompleteDays, nowUtc);
         if (msg is null || backup.SinceUtc == _completeFor) return null;
         _completeFor = backup.SinceUtc;
+        _completeOpen = true;
         return msg;
+    }
+
+    // Alerts given and not over yet
+    private bool _stopOpen;
+    private bool _stallOpen;
+    private bool _completeOpen;
+
+    /// <summary>What an alert given earlier announced and that is over on this tick: one message per alert, once.</summary>
+    /// <param name="lastSent">Last block sent seen in the log.</param>
+    /// <param name="remainingFiles">Remaining files from the report; <c>null</c> = unknown.</param>
+    public IReadOnlyList<string> TakeRecoveries(DateTime? lastSent, long? remainingFiles, CompleteBackup backup)
+    {
+        var over = new List<string>();
+        if (_stopOpen && SvcPrev == "Running")
+        {
+            _stopOpen = false;
+            over.Add("The service is running again.");
+        }
+
+        if (_stallOpen && (remainingFiles == 0 || lastSent > StallFor))
+        {
+            _stallOpen = false;
+            over.Add(remainingFiles == 0 ? "No file is waiting any more." : "Files are being sent again.");
+        }
+
+        if (_completeOpen && backup.Seen && backup.SinceUtc != _completeFor)
+        {
+            _completeOpen = false;
+            over.Add("The backup is complete.");
+        }
+
+        return over;
     }
 
     /// <summary>
@@ -173,6 +207,7 @@ public sealed class AlertTracker
         var msg = Alerts.GetStopAlert(SvcPrev, status, AskedAt, now, witness);
         if (status == "Running" && SvcPrev != "Running") RunSince = now;
         SvcPrev = status;
+        if (msg is not null) _stopOpen = true;
         return msg;
     }
 
@@ -203,6 +238,7 @@ public sealed class AlertTracker
         var msg = Alerts.GetStallAlert(since, remainingFiles, bzSchedule, StallMin, now);
         if (msg is null || since == StallFor) return null;
         StallFor = since;
+        _stallOpen = true;
         return msg;
     }
 }
