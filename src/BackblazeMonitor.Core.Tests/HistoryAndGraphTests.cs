@@ -286,6 +286,20 @@ public class HistoryAndGraphTests
             .Append(new LogBlock(now.AddSeconds(-51), 564e3, 10485760, "f6.mkv")).OrderBy(b => b.Time).ToList();
         var series = RateCalculator.GetRateSeries(blocks);
         for (var i = 0; i < blocks.Count; i++) Assert.Equal(RateCalculator.GetInFlightRate(blocks, i), series[i]);
+
+        // what is shown and drawn at the two moments: f6 alone at its end, then the five others
+        const int w = 272, h = 38;
+        var curve = GraphCurve.Get(blocks, now, w, h);
+        double X(LogBlock b) => (b.Time - now.AddSeconds(-BzConstants.WindowSec)).TotalSeconds / BzConstants.WindowSec * w;
+        double Height(LogBlock b) => h - 2 - curve.Where(p => Math.Abs(p.X - X(b)) < 0.01).Min(p => p.Y);
+        foreach (var i in new[] { 0, blocks.Count - 1 })
+        {
+            var hit = GraphCurve.GetHit(blocks, null, 0, X(blocks[i]), w, now, true)!;
+            Assert.Contains("  -  " + Formatting.FormatRate(series[i], true) + "  -  ", hit.Text);
+        }
+
+        Assert.NotEqual(series[0], series[^1]);
+        Assert.Equal(series[0] / series[^1], Height(blocks[0]) / Height(blocks[^1]), 3);
     }
 
     [Fact]
