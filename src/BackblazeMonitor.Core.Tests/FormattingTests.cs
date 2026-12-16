@@ -121,8 +121,17 @@ public class FormattingTests
         var t = Formatting.CapTrayText(new string('a', BzConstants.TrayTextMax - 1) + emoji + "tail");
         Assert.Equal(BzConstants.TrayTextMax - 1, t.Length); // the pair is dropped whole, not cut in two
         Assert.DoesNotContain(t, char.IsHighSurrogate);
-        var status = Formatting.GetTrayText(new string('a', 118) + emoji + emoji, "1 Mbps");
-        for (var i = 0; i < status.Length; i++) if (char.IsHighSurrogate(status[i])) Assert.True(i + 1 < status.Length && char.IsLowSurrogate(status[i + 1]));
+        // every length, so that the cut of the status falls before, inside and after an emoji
+        var kept = new HashSet<int>();
+        for (var n = 90; n <= 125; n++)
+        {
+            var status = Formatting.GetTrayText(new string('a', n) + emoji + emoji, "1 Mbps");
+            Assert.True(status.Length <= BzConstants.TrayTextMax);
+            kept.Add(status.Count(char.IsHighSurrogate));
+            Assert.DoesNotContain(status.Replace(emoji, ""), char.IsSurrogate); // no half left once the whole ones are out
+        }
+
+        Assert.Equal(new[] { 0, 1, 2 }, kept.Order());
     }
 
     [Theory]
