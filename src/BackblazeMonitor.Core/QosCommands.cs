@@ -115,7 +115,7 @@ public static class AgentCommands
     /// Number of the installation, part of the encoded command and so of <see cref="IsCurrent"/>. Increase it with
     /// every change to <see cref="GetSetup"/> or GetFolderSetup: installed agents are then reinstalled.
     /// </summary>
-    public const int InstallVersion = 2;
+    public const int InstallVersion = 3;
 
     /// <summary>Source of the event the agent writes when a request fails.</summary>
     public const string EventSource = "BackblazeMonitor";
@@ -194,6 +194,9 @@ public static class AgentCommands
     /// the SYSTEM agent runs what that file asks for, so no other account may write in it. The ACL is
     /// protected (no inheritance from ProgramData, where every user can create files). Without a SID the
     /// user gets no right: the tile then falls back to the UAC prompt rather than leave the folder open.
+    /// An owner can always rewrite an ACL, and every account can create folders in ProgramData: a request folder
+    /// made by somebody else (or a link) is deleted and made again, closed from its creation; a parent made by
+    /// somebody else, who could rename the request folder away, stops the installation (it holds other files).
     /// </summary>
     private static string GetFolderSetup(string agentFile, string sid)
     {
@@ -201,9 +204,20 @@ public static class AgentCommands
         if (cut <= 0) return "";
         var dir = EscapeSingleQuoted(agentFile.Substring(0, cut));
         var user = IsSid(sid) ? $"(A;OICI;0x1301df;;;{sid})" : "";
-        return $"New-Item -ItemType Directory -Force -Path '{dir}' -ErrorAction Stop | Out-Null\r\n" +
+        var up = agentFile.LastIndexOf('\\', cut - 1);
+        var parent = up > 2 ? EscapeSingleQuoted(agentFile.Substring(0, up)) : ""; // not a drive root
+        return "$ok = 'S-1-5-18', 'S-1-5-32-544', [Security.Principal.WindowsIdentity]::GetCurrent().User.Value\r\n" +
+               "$own = { param($p) $i = Get-Item -LiteralPath $p -Force -ErrorAction Stop; -not ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) -and " +
+               "$ok -contains (Get-Acl -LiteralPath $p -ErrorAction Stop).GetOwner([Security.Principal.SecurityIdentifier]).Value }\r\n" +
+               (parent.Length == 0 ? "" :
+                   $"New-Item -ItemType Directory -Force -Path '{parent}' -ErrorAction Stop | Out-Null\r\n" +
+                   $"if (-not (& $own '{parent}')) {{ throw '{parent} belongs to another account or is a link' }}\r\n") +
+               // Delete removes a link itself, never what it points to
+               $"if ((Test-Path -LiteralPath '{dir}') -and -not (& $own '{dir}')) {{ [IO.Directory]::Delete('{dir}', $true) }}\r\n" +
                "$ac = New-Object System.Security.AccessControl.DirectorySecurity\r\n" +
-               $"$ac.SetSecurityDescriptorSddlForm('D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA){user}')\r\n" +
+               $"$ac.SetSecurityDescriptorSddlForm('O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA){user}')\r\n" +
+               $"[IO.Directory]::CreateDirectory('{dir}', $ac) | Out-Null\r\n" +
+               $"if (-not (& $own '{dir}')) {{ throw '{dir} belongs to another account or is a link' }}\r\n" +
                $"Set-Acl -LiteralPath '{dir}' -AclObject $ac -ErrorAction Stop\r\n";
     }
 

@@ -135,7 +135,7 @@ public class ScheduleAndCommandTests
     {
         var c = AgentCommands.GetCommand(@"C:\x\requete.txt", Bits);
         var want =
-            "# install 2\r\ntry {\r\n" +
+            "# install 3\r\ntry {\r\n" +
             @"$s = [IO.File]::OpenRead('C:\x\requete.txt'); $b = New-Object byte[] 64; $n = $s.Read($b, 0, 64); $s.Dispose()" + "\r\n" +
             "$r = [Text.Encoding]::ASCII.GetString($b, 0, $n).Trim()\r\n" +
             "if ($r -ceq 'start') { Start-Service -Name bzserv -ErrorAction Stop; exit 0 }\r\n" +
@@ -184,8 +184,12 @@ public class ScheduleAndCommandTests
         const string sid = "S-1-5-21-1-2-3-1001";
         var setup = AgentCommands.GetSetup(@"C:\x\requete.txt", Bits, sid);
         // the request folder: protected ACL, SYSTEM and administrators in full, the tile's user to read, write and delete, nobody else
-        Assert.StartsWith("try {\r\nNew-Item -ItemType Directory -Force -Path 'C:\\x' -ErrorAction Stop | Out-Null\r\n", setup);
-        Assert.Contains("SetSecurityDescriptorSddlForm('D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301df;;;" + sid + ")')\r\n", setup);
+        Assert.StartsWith("try {\r\n$ok = 'S-1-5-18', 'S-1-5-32-544', ", setup);
+        // a folder made by somebody else is replaced, created closed, and checked again before anything uses it
+        Assert.Contains("if ((Test-Path -LiteralPath 'C:\\x') -and -not (& $own 'C:\\x')) { [IO.Directory]::Delete('C:\\x', $true) }\r\n", setup);
+        Assert.Contains("[IO.Directory]::CreateDirectory('C:\\x', $ac) | Out-Null\r\nif (-not (& $own 'C:\\x')) { throw ", setup);
+        Assert.Contains("if (-not (& $own 'C:\\p')) { throw ", AgentCommands.GetSetup(@"C:\p\x\requete.txt", Bits, sid));
+        Assert.Contains("SetSecurityDescriptorSddlForm('O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301df;;;" + sid + ")')\r\n", setup);
         Assert.Contains("Set-Acl -LiteralPath 'C:\\x' -AclObject $ac -ErrorAction Stop\r\n$a = New-ScheduledTaskAction", setup);
         foreach (var wide in new[] { ";;;WD)", ";;;BU)", ";;;AU)" }) Assert.DoesNotContain(wide, setup); // no Everyone, Users, Authenticated Users
         Assert.Contains("$a = New-ScheduledTaskAction -Execute 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe' -Argument '-NoLogo -NoProfile -NonInteractive -EncodedCommand ", setup);
@@ -207,7 +211,7 @@ public class ScheduleAndCommandTests
     public void Agent_setup_gives_the_folder_to_nobody_when_the_sid_is_missing_or_odd(string sid)
     {
         var setup = AgentCommands.GetSetup(@"C:\x\requete.txt", Bits, sid);
-        Assert.Contains("SetSecurityDescriptorSddlForm('D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)')\r\n", setup);
+        Assert.Contains("SetSecurityDescriptorSddlForm('O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)')\r\n", setup);
         Assert.Contains("SetSecurityDescriptor('D:(A;;FA;;;SY)(A;;FA;;;BA)', 0)", setup); // the task's descriptor too
         Assert.DoesNotContain("Remove-Item", setup);
     }
