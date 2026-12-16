@@ -204,6 +204,10 @@ public class AlertsTests
     public void Service_text_in_plain_words_unknown_as_is(string raw, string want) => Assert.Equal(want, ServiceText.Get(raw));
 
     [Fact]
+    public void Stall_alert_with_one_file_is_in_the_singular() =>
+        Assert.Equal("Nothing has been sent for 2 h 00 while 1 file is waiting.", Alerts.GetStallAlert(new DateTime(2026, 12, 15, 8, 0, 0), 1, "continuously", 120, new DateTime(2026, 12, 15, 10, 0, 0)));
+
+    [Fact]
     public void Service_status_text_and_kind()
     {
         Assert.Equal("Service not found", ServiceText.GetStatusText(null));

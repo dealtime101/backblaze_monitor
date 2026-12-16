@@ -72,8 +72,8 @@ public static class Alerts
         if (min < limit) return null;
         return string.Format(
             BzConstants.Invariant,
-            "Nothing has been sent for {0} h {1:00} while {2:N0} files are waiting.",
-            (int)Math.Floor(min / 60.0), min % 60, files);
+            "Nothing has been sent for {0} h {1:00} while {2:N0} {3} waiting.",
+            (int)Math.Floor(min / 60.0), min % 60, files, files == 1 ? "file is" : "files are");
     }
 
     private static bool Eq(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
