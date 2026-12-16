@@ -167,15 +167,17 @@ public sealed class LogMonitor
             var oldest = now.AddSeconds(-Periods.LongestSec).Ticks;
             foreach (var k in Logs.Keys.ToList())
             {
-                if (Logs[k].Slots.Keys.Any(t => t >= oldest)) Logs[k].Points = Array.Empty<LogBlock>();
-                else Logs.Remove(k);
+                // Their points stay too: if the folder was only unreadable for a pass, the same files come back
+                // and are read on from their position, so nothing would count those points again
+                if (!Logs[k].Slots.Keys.Any(t => t >= oldest)) Logs.Remove(k);
             }
 
             return 0;
         }
 
         // The log was missing and has just reappeared
-        if (State == NetState.NoLog) State = NetState.Init;
+        var back = State == NetState.NoLog;
+        if (back) State = NetState.Init;
 
         _unreadable.IntersectWith(files.Select(f => f.FullPath));
 
@@ -243,7 +245,7 @@ public sealed class LogMonitor
         Recent.Trim();
 
         // All logs: at midnight, the 30-minute window straddles two of them
-        if (changed) _points = Logs.Values.SelectMany(e => e.Points).OrderBy(p => p.Time).ToList();
+        if (changed || back) _points = Logs.Values.SelectMany(e => e.Points).OrderBy(p => p.Time).ToList();
 
         // Saved on every new slot, and as soon as the content changed (more bytes in a slot already counted),
         // at most every 5 min: at worst, 5 min of a log that got zipped while the tile was closed. The flag

@@ -452,6 +452,20 @@ public sealed class LogMonitorTests : IDisposable
     }
 
     [Fact]
+    public void Points_come_back_after_one_pass_without_any_log()
+    {
+        WriteLog("25.log", Sent("2026-09-25 00:05:00", "a.bin") + "\r\n", "2026-09-25 00:05:00");
+        var m = NewMonitor();
+        var now = T("2026-09-25 00:10:00");
+        m.Sample(now);
+        Assert.Single(m.Points);
+        m.Sample(Array.Empty<LogFileInfo>(), now);
+        Assert.Empty(m.Points);
+        m.Sample(now); // same file, nothing new to read
+        Assert.Single(m.Points);
+    }
+
+    [Fact]
     public void Saving_keeps_the_previous_history_file_as_bak()
     {
         var m = NewMonitor();
