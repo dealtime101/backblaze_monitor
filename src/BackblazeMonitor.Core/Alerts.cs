@@ -145,6 +145,10 @@ public sealed class AlertTracker
         return msg;
     }
 
+    // Nothing was waiting at some point: the silence cannot have started before files appeared again
+    private bool _sawNothingWaiting;
+    private DateTime? _waitingSince;
+
     /// <summary>
     /// Send alert for this tick, or <c>null</c>. One alert per silence: a new send or a service restart opens
     /// another. The silence only counts from the moment the service started.
@@ -154,9 +158,17 @@ public sealed class AlertTracker
     /// <param name="bzSchedule">Backblaze schedule type; empty = unknown.</param>
     public string? CheckStall(DateTime? lastSent, long? remainingFiles, string bzSchedule, DateTime now)
     {
+        if (remainingFiles == 0) _sawNothingWaiting = true;
+        else if (remainingFiles > 0 && _sawNothingWaiting)
+        {
+            _sawNothingWaiting = false;
+            _waitingSince = now;
+        }
+
         if (SvcPrev != "Running") return null;
         var since = RunSince;
         if (lastSent is not null && (since is null || lastSent > since)) since = lastSent;
+        if (_waitingSince is not null && (since is null || _waitingSince > since)) since = _waitingSince;
         var msg = Alerts.GetStallAlert(since, remainingFiles, bzSchedule, StallMin, now);
         if (msg is null || since == StallFor) return null;
         StallFor = since;
