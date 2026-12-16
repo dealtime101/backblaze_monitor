@@ -8,8 +8,11 @@ public enum ActionOutcome
     /// <summary>The action ran and reported success.</summary>
     Done,
 
-    /// <summary>The action failed, was refused, or could not be started.</summary>
+    /// <summary>The action ran and failed.</summary>
     Failed,
+
+    /// <summary>The action was refused or could not be started: nothing was changed.</summary>
+    NotStarted,
 
     /// <summary>The user declined the UAC prompt: nothing was attempted.</summary>
     Cancelled,
@@ -39,18 +42,18 @@ public static class ActionOutcomes
 
     /// <summary>Exit code 0 is success; anything else (1 = failure, 2 = request refused by the agent) is a failure.</summary>
     public static ActionOutcome FromExitCode(int exitCode) =>
-        exitCode == 0 ? ActionOutcome.Done : ActionOutcome.Failed;
+        exitCode switch { 0 => ActionOutcome.Done, 2 => ActionOutcome.NotStarted, _ => ActionOutcome.Failed };
 
     /// <summary>A start that threw a Win32 error: 1223 means the UAC prompt was declined.</summary>
     public static ActionOutcome FromNativeError(int nativeErrorCode) =>
-        nativeErrorCode == ErrorCancelled ? ActionOutcome.Cancelled : ActionOutcome.Failed;
+        nativeErrorCode == ErrorCancelled ? ActionOutcome.Cancelled : ActionOutcome.NotStarted;
 
     /// <summary>
     /// Whether a stop or restart that ended this way counts as "requested here" for the stop alert. A failed one
-    /// may have left the service stopped half-way: still ours, no false alert. Only a declined UAC prompt
-    /// changed nothing (BAC466.14).
+    /// may have left the service stopped half-way: still ours, no false alert. A declined UAC prompt, a refused
+    /// request or an action that could not start changed nothing (BAC466.14).
     /// </summary>
-    public static bool CountsAsAsked(ActionOutcome outcome) => outcome != ActionOutcome.Cancelled;
+    public static bool CountsAsAsked(ActionOutcome outcome) => outcome is not (ActionOutcome.Cancelled or ActionOutcome.NotStarted);
 
     /// <summary>Result of an agent request: <c>true</c>/<c>false</c> once it ran.</summary>
     public static ActionOutcome FromBool(bool ok) => ok ? ActionOutcome.Done : ActionOutcome.Failed;
@@ -78,7 +81,7 @@ public static class ActionNotices
         return outcome switch
         {
             ActionOutcome.Cancelled => new ActionNotice($"{verb} cancelled", "UAC prompt declined.", false),
-            ActionOutcome.Failed => new ActionNotice($"{verb} failed", $"Backblaze: {statusText}", true),
+            ActionOutcome.Failed or ActionOutcome.NotStarted => new ActionNotice($"{verb} failed", $"Backblaze: {statusText}", true),
             ActionOutcome.Unknown => new ActionNotice($"{verb} not finished", $"Still running in the background, result unknown. Backblaze: {statusText}", false),
             _ => null,
         };

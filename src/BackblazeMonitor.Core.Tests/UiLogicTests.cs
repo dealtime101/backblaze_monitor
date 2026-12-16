@@ -8,15 +8,15 @@ public class UiLogicTests
     [Theory]
     [InlineData(0, ActionOutcome.Done)]
     [InlineData(1, ActionOutcome.Failed)]
-    [InlineData(2, ActionOutcome.Failed)]
+    [InlineData(2, ActionOutcome.NotStarted)]
     [InlineData(-1, ActionOutcome.Failed)]
     public void ExitCodeMapsToOutcome(int code, ActionOutcome expected) =>
         Assert.Equal(expected, ActionOutcomes.FromExitCode(code));
 
     [Theory]
     [InlineData(1223, ActionOutcome.Cancelled)]
-    [InlineData(5, ActionOutcome.Failed)]
-    [InlineData(0, ActionOutcome.Failed)]
+    [InlineData(5, ActionOutcome.NotStarted)]
+    [InlineData(0, ActionOutcome.NotStarted)]
     public void NativeErrorMapsToOutcome(int code, ActionOutcome expected) =>
         Assert.Equal(expected, ActionOutcomes.FromNativeError(code));
 
@@ -33,6 +33,7 @@ public class UiLogicTests
     [InlineData(ActionOutcome.Done, true)]
     [InlineData(ActionOutcome.Failed, true)]
     [InlineData(ActionOutcome.Cancelled, false)]
+    [InlineData(ActionOutcome.NotStarted, false)]
     public void Only_a_declined_uac_prompt_is_not_a_request(ActionOutcome outcome, bool expected) =>
         Assert.Equal(expected, ActionOutcomes.CountsAsAsked(outcome));
 

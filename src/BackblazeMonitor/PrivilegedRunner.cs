@@ -260,7 +260,7 @@ internal static class PrivilegedRunner
             try
             {
                 var (lastRun, lastResult) = AgentTaskClient.GetLastRun();
-                if (AgentRun.IsFinished(before, lastRun, lastResult)) return ActionOutcomes.FromBool(AgentRun.Succeeded(lastResult));
+                if (AgentRun.IsFinished(before, lastRun, lastResult)) return AgentRun.Succeeded(lastResult) ? ActionOutcome.Done : ActionOutcomes.FromExitCode(lastResult);
             }
             catch
             {
@@ -289,7 +289,7 @@ internal static class PrivilegedRunner
                 Arguments = "-NoProfile -EncodedCommand " + EncodedCommand.Encode(command),
             };
             var p = Process.Start(psi);
-            if (p is null) return ActionOutcome.Failed;
+            if (p is null) return ActionOutcome.NotStarted;
             if (!UiWait.Until(() => p.HasExited, ElevatedTimeoutMs))
             {
                 // Still running (elevated: this process cannot stop it). Not a failure: it may yet apply the
