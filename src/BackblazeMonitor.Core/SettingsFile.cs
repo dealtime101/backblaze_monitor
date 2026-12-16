@@ -6,7 +6,7 @@ namespace BackblazeMonitor.Core;
 
 /// <summary>
 /// User preferences saved next to the program in settings.txt (UTF-8 without BOM, CR LF; plain keys are the same bytes as ASCII):
-/// <c>TopMost</c>, <c>Units</c>, <c>Period</c>, <c>StallAlertMin</c>, <c>CompleteAlertDays</c>, <c>Schedule</c>, and the optional keys typed by hand:
+/// <c>TopMost</c>, <c>Units</c>, <c>Period</c>, <c>StallAlertMin</c>, <c>CompleteAlertDays</c>, <c>Schedule</c>, <c>FreeUntil</c> during a break of the limit, and the optional keys typed by hand:
 /// <c>VacationHost</c>, <c>VacationKey</c>, <c>AlertUrl</c>, <c>DiskAlertDays</c>, <c>IgnoreDisks</c>.
 /// The launch-at-sign-in state is deliberately not here: it is the Startup shortcut itself.
 /// </summary>
@@ -21,9 +21,11 @@ public sealed class Settings
     private static readonly Regex StallRx = new(Start + "StallAlertMin" + Eq + "([0-9]+)", Opt);
     private static readonly Regex CompleteRx = new(Start + "CompleteAlertDays" + Eq + "([0-9]+)", Opt);
     private static readonly Regex ScheduleRx = new(Start + "Schedule" + Eq + "([^\r\n]*)", Opt);
+    private static readonly Regex FreeRx = new(Start + "FreeUntil" + Eq + "([^ \t\r\n]*)", Opt);
+    private const string FreeFormat = "yyyy-MM-dd'T'HH:mm:ss'Z'";
     private static readonly Regex TopMostRx = new(Start + "TopMost" + Eq + "True", Opt);
     private static readonly Regex VacHostRx = new(Start + "VacationHost" + Eq + "([^\r\n]*)", Opt);
-    private static readonly Regex KnownKey = new(Start + "(TopMost|Units|Period|StallAlertMin|CompleteAlertDays|Schedule|VacationHost|VacationKey|AlertUrl|DiskAlertDays|IgnoreDisks)" + Eq, Opt);
+    private static readonly Regex KnownKey = new(Start + "(TopMost|Units|Period|StallAlertMin|CompleteAlertDays|Schedule|FreeUntil|VacationHost|VacationKey|AlertUrl|DiskAlertDays|IgnoreDisks)" + Eq, Opt);
     private static readonly Regex VacKeyRx = new(Start + "VacationKey" + Eq + "([^\r\n]*)", Opt);
 
     private static readonly Regex AlertUrlRx = new(Start + "AlertUrl" + Eq + "([^\r\n]*)", Opt);
@@ -64,6 +66,10 @@ public sealed class Settings
     public Schedule? Schedule { get => _schedule; set => Change(ref _schedule, value); }
     private Schedule? _schedule;
 
+    /// <summary>The limit is lifted until then (UTC), see <see cref="LimitBreak"/>; <c>null</c> = it is not.</summary>
+    public DateTime? FreeUntil { get => _freeUntil; set => Change(ref _freeUntil, value); }
+    private DateTime? _freeUntil;
+
     /// <summary>Host of the optional vacation mode (ssh); empty = the feature is off. Edited by hand.</summary>
     public string VacationHost { get => _vacationHost; set => Change(ref _vacationHost, value); }
     private string _vacationHost = "";
@@ -103,6 +109,8 @@ public sealed class Settings
         if (m.Success && int.TryParse(m.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var complete)) s.CompleteAlertDays = complete;
         m = ScheduleRx.Match(cfg);
         if (m.Success) s.Schedule = Schedule.Parse(m.Groups[1].Value);
+        m = FreeRx.Match(cfg);
+        if (m.Success && DateTime.TryParseExact(m.Groups[1].Value, FreeFormat, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var free)) s.FreeUntil = free;
         if (TopMostRx.IsMatch(cfg)) s.TopMost = true;
         m = VacHostRx.Match(cfg);
         if (m.Success) s.VacationHost = m.Groups[1].Value.Trim();
@@ -130,6 +138,7 @@ public sealed class Settings
             "CompleteAlertDays=" + CompleteAlertDays.ToString(CultureInfo.InvariantCulture),
             "Schedule=" + (Schedule?.Text ?? ""),
         };
+        if (FreeUntil is { } until) lines.Add("FreeUntil=" + until.ToString(FreeFormat, CultureInfo.InvariantCulture));
         // Hand-edited, kept as found: written back only when present, so a plain file stays plain
         if (VacationHost.Length > 0) lines.Add("VacationHost=" + VacationHost);
         if (VacationKey.Length > 0) lines.Add("VacationKey=" + VacationKey);
@@ -186,6 +195,7 @@ public sealed class Settings
                 if (LoadFailed && !_changed.Contains(nameof(StallAlertMin))) _stallAlertMin = disk.StallAlertMin;
                 if (LoadFailed && !_changed.Contains(nameof(CompleteAlertDays))) _completeAlertDays = disk.CompleteAlertDays;
                 if (LoadFailed && !_changed.Contains(nameof(Schedule))) _schedule = disk.Schedule;
+                if (LoadFailed && !_changed.Contains(nameof(FreeUntil))) _freeUntil = disk.FreeUntil;
                 if (!_changed.Contains(nameof(VacationHost))) _vacationHost = disk.VacationHost;
                 if (!_changed.Contains(nameof(VacationKey))) _vacationKey = disk.VacationKey;
                 if (!_changed.Contains(nameof(AlertUrl))) _alertUrl = disk.AlertUrl;

@@ -12,7 +12,7 @@ public class ScheduleTaskRightsTests
         var setup = Setup("S-1-5-21-1-2-3-1001");
         Assert.Contains(
             "| Out-Null\r\ntry { $c = New-Object -ComObject Schedule.Service; $c.Connect(); $c.GetFolder('\\').GetTask('BackblazeMonitorSchedule')" +
-            ".SetSecurityDescriptor('D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;GR;;;S-1-5-21-1-2-3-1001)', 0) } catch { }\r\nfunction Test-InSchedule", setup);
+            ".SetSecurityDescriptor('D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;GR;;;S-1-5-21-1-2-3-1001)', 0) } catch { }\r\n" + LimitBreak.Forget + "\r\nfunction Test-InSchedule", setup);
     }
 
     [Theory]

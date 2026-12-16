@@ -278,14 +278,19 @@ public sealed class LimitMessageState
     /// <param name="schedule">The window in place, <c>null</c> = none.</param>
     /// <param name="now">Current time.</param>
     /// <param name="qosBits">Policy rate read last, -1 = not read yet: a window that does not follow is flagged.</param>
-    public bool Tick(Schedule? schedule, DateTime now, double qosBits = -1)
+    /// <param name="freeUntil">End of a break of the limit (UTC): its time left is shown instead, and the windows are not expected to apply.</param>
+    public bool Tick(Schedule? schedule, DateTime now, double qosBits = -1, DateTime? freeUntil = null)
     {
         if (_working) return false;
         if (_ticksLeft > 0) _ticksLeft--;
         if (_ticksLeft > 0) return false;
         var next = "";
         var tone = MessageTone.Neutral;
-        if (schedule is not null)
+        if (freeUntil is { } until)
+        {
+            next = LimitBreak.Left(until, now.ToUniversalTime());
+        }
+        else if (schedule is not null)
         {
             next = schedule.GetNext(now);
             // The task may have been deleted by hand: the effect no longer follows

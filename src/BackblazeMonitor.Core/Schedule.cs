@@ -203,7 +203,7 @@ public static class ScheduleCommands
                    ? "try { $c = New-Object -ComObject Schedule.Service; $c.Connect(); " +
                      $"$c.GetFolder('\\').GetTask('{BzConstants.ScheduleTask}').SetSecurityDescriptor('D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;GR;;;{sid})', 0) }} catch {{ }}\r\n"
                    : "") +
-               $"{cmd}\r\nexit 0 }} catch {{ exit 1 }}";
+               $"{LimitBreak.Forget}\r\n{cmd}\r\nexit 0 }} catch {{ exit 1 }}";
     }
 }
 

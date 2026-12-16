@@ -175,7 +175,7 @@ internal sealed partial class MainForm
             "finish at the old rate. The graph above shows the real effect.\r\n" +
             "Time window...: a limit by day and none at night (or the reverse),\r\n" +
             "held by a SYSTEM scheduled task; a fixed step stops it.");
-        tipGeneral.SetToolTip(_lblLimitMsg, "Active time window: time of the next switch (its day when over 24 h away) and the limit that follows.");
+        tipGeneral.SetToolTip(_lblLimitMsg, "Active time window: time of the next switch (its day when over 24 h away) and the limit that follows.\r\nLimit lifted from the notification-area icon: time left before it is back.");
 
         // Backblaze's own throttle; in manual mode the whole text is a link (click, or Tab then Enter)
         _lblBzState = new LinkLabel

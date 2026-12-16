@@ -72,7 +72,8 @@ public class ScheduleAndCommandTests
         "elseif ($bits -gt 0) { New-NetQosPolicy -Name '" + Q + "' -AppPathNameMatchCondition 'bztransmit.exe' -NetworkProfile All -ThrottleRateActionBitsPerSecond $bits -ErrorAction Stop | Out-Null } } " +
         "catch { if ($old -and -not (Get-NetQosPolicy -Name '" + Q + "' -ErrorAction SilentlyContinue)) { " +
         "New-NetQosPolicy -Name '" + Q + "' -AppPathNameMatchCondition 'bztransmit.exe' -NetworkProfile All -ThrottleRateActionBitsPerSecond $old.ThrottleRateAction -ErrorAction SilentlyContinue | Out-Null }; throw }; " +
-        "Unregister-ScheduledTask -TaskName 'BackblazeMonitorSchedule' -Confirm:$false -ErrorAction SilentlyContinue; ";
+        "Unregister-ScheduledTask -TaskName 'BackblazeMonitorSchedule' -Confirm:$false -ErrorAction SilentlyContinue; " +
+        "Unregister-ScheduledTask -TaskName 'BackblazeMonitorBreak' -Confirm:$false -ErrorAction SilentlyContinue; ";
 
     [Fact]
     public void Qos_body_is_the_exact_text() => Assert.Equal(ExpectedBody, QosCommands.GetBody());
@@ -123,7 +124,7 @@ public class ScheduleAndCommandTests
         var enc = System.Text.RegularExpressions.Regex.Match(setup, @"-EncodedCommand (\S+)'").Groups[1].Value;
         var cmd = ScheduleCommands.GetCommand(Day);
         Assert.Equal(cmd, EncodedCommand.Decode(enc));
-        Assert.Contains("\r\n" + cmd + "\r\nexit 0 }", setup);
+        Assert.Contains("\r\n" + LimitBreak.Forget + "\r\n" + cmd + "\r\nexit 0 }", setup);
         Assert.Contains(@"-Execute 'D:\PS\powershell.exe'", ScheduleCommands.GetSetup(Day, DateTime.Today, @"D:\PS"));
     }
 
@@ -135,13 +136,13 @@ public class ScheduleAndCommandTests
     {
         var c = AgentCommands.GetCommand(@"C:\x\requete.txt", Bits);
         var want =
-            "# install 3\r\ntry {\r\n" +
+            "# install 4\r\ntry {\r\n" +
             @"$s = [IO.File]::OpenRead('C:\x\requete.txt'); $b = New-Object byte[] 64; $n = $s.Read($b, 0, 64); $s.Dispose()" + "\r\n" +
             "$r = [Text.Encoding]::ASCII.GetString($b, 0, $n).Trim()\r\n" +
             "if ($r -ceq 'start') { Start-Service -Name bzserv -ErrorAction Stop; exit 0 }\r\n" +
             "if ($r -ceq 'stop') { Stop-Service -Name bzserv -Force -ErrorAction Stop; exit 0 }\r\n" +
             "if ($r -ceq 'restart') { Restart-Service -Name bzserv -Force -ErrorAction Stop; exit 0 }\r\n" +
-            "if ($r -cin '0', '5000000', '50000000') { $bits = [int64]$r; " + ExpectedBody + "exit 0 }\r\n" +
+            "if ($r -cin '0', '5000000', '50000000') { $bits = [int64]$r; " + ExpectedBody + "exit 0 }\r\n" + LimitBreak.GetAgentLines() +
             "exit 2 } catch { try { [Diagnostics.EventLog]::WriteEntry('BackblazeMonitor', ($_ | Out-String), 'Error') } catch { }; exit 1 }";
         Assert.Equal(want, c);
     }
@@ -192,17 +193,16 @@ public class ScheduleAndCommandTests
         Assert.Contains("SetSecurityDescriptorSddlForm('O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301df;;;" + sid + ")')\r\n", setup);
         Assert.Contains("Set-Acl -LiteralPath 'C:\\x' -AclObject $ac -ErrorAction Stop\r\n$a = New-ScheduledTaskAction", setup);
         foreach (var wide in new[] { ";;;WD)", ";;;BU)", ";;;AU)" }) Assert.DoesNotContain(wide, setup); // no Everyone, Users, Authenticated Users
-        Assert.Contains("$a = New-ScheduledTaskAction -Execute 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe' -Argument '-NoLogo -NoProfile -NonInteractive -EncodedCommand ", setup);
-        Assert.Contains("'\r\n$o = New-ScheduledTaskSettingsSet -MultipleInstances Queue -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 5)\r\n", setup);
+        Assert.Contains("$a = New-ScheduledTaskAction -Execute 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe' -Argument ('-NoLogo -NoProfile -NonInteractive -EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes('", setup);
+        Assert.Contains("')))\r\n$o = New-ScheduledTaskSettingsSet -MultipleInstances Queue -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 5)\r\n", setup);
         Assert.Contains("Register-ScheduledTask -TaskName 'BackblazeMonitorAgent' -Action $a -Settings $o -User 'SYSTEM' -RunLevel Highest -Force -ErrorAction Stop | Out-Null\r\n", setup);
         Assert.Contains("$c.GetFolder('\\').GetTask('BackblazeMonitorAgent').SetSecurityDescriptor('D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;GRGX;;;" + sid + ")', 0)\r\n", setup);
         // a failure is written to a file the tile reads, not swallowed; the action that follows still runs (no exit)
         Assert.EndsWith("} catch { try { [IO.Directory]::CreateDirectory('C:\\x') | Out-Null; [IO.File]::WriteAllText('C:\\x\\requete.txt.err', ($_ | Out-String)) } catch { } }\r\n", setup);
-        Assert.DoesNotContain("exit", setup.Substring(setup.IndexOf("} catch {", StringComparison.Ordinal)));
+        Assert.DoesNotContain("exit", setup.Substring(setup.LastIndexOf("} catch { try {", StringComparison.Ordinal)));
         Assert.Equal(@"C:\x\requete.txt.err", AgentCommands.ErrorFile(@"C:\x\requete.txt"));
         // the task receives the tested command
-        var enc = System.Text.RegularExpressions.Regex.Match(setup, @"-EncodedCommand (\S+)'").Groups[1].Value;
-        Assert.Equal(AgentCommands.GetCommand(@"C:\x\requete.txt", Bits), EncodedCommand.Decode(enc));
+        Assert.Contains("GetBytes('" + AgentCommands.EscapeSingleQuoted(AgentCommands.GetCommand(@"C:\x\requete.txt", Bits)) + "')))\r\n", setup);
     }
 
     [Theory]

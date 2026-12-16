@@ -111,6 +111,17 @@ internal sealed partial class MainForm : Form, ITrayHost
 
     bool ITrayHost.VacationEnabled => _settings.VacationEnabled;
 
+    bool ITrayHost.CanFreeLimit => _qosBits > 0 || _settings.Schedule is not null;
+
+    DateTime? ITrayHost.LimitFreeUntil => _settings.FreeUntil;
+
+    void ITrayHost.FreeLimit(int hours)
+    {
+        if (_acting) return;
+        var outcome = ApplyQos(LimitBreak.GetElevatedScript(hours), _settings.Schedule, LimitBreak.Request(hours), hours);
+        if (LimitBreak.GetNotice(hours, outcome) is { } notice) _tray.Balloon(notice.Title, notice.Text, notice.IsError ? ToolTipIcon.Error : ToolTipIcon.Warning);
+    }
+
     string ITrayHost.VacationMenuText => Vacation.MenuText(_vac);
 
     bool ITrayHost.VacationStopEnabled => Vacation.StopEnabled(_vac);
@@ -194,7 +205,7 @@ internal sealed partial class MainForm : Form, ITrayHost
                     ("Limit", new[]
                     {
                         "In place: " + (_qosBits < 0 ? "not read" : _qosBits == 0 ? "none" : QosChoices.LabelFor(_qosBits)),
-                        "Time windows: " + (schedule is null ? "none" : schedule.Text + (schedule.IsApplied(now, _qosBits) ? "" : " (NOT applied)")),
+                        "Time windows: " + (schedule is null ? "none" : schedule.Text + (_settings.FreeUntil is not null ? " (limit lifted for now)" : schedule.IsApplied(now, _qosBits) ? "" : " (NOT applied)")),
                     }),
                     ("Scheduled tasks", tasks),
                     ("Logs", new[]
@@ -841,8 +852,17 @@ internal sealed partial class MainForm : Form, ITrayHost
 
     private void SyncQos(DateTime now)
     {
-        if (_limitMsg.Tick(_settings.Schedule, now, _qosBits)) ApplyLimitMessage();
+        if (_settings.FreeUntil is not null && !LimitBreak.IsActive(_settings.FreeUntil, DateTime.UtcNow)) EndBreak();
+        if (_limitMsg.Tick(_settings.Schedule, now, _qosBits, _settings.FreeUntil)) ApplyLimitMessage();
         if (_qosPacer.Due()) _ = ReadQosAsync();
+    }
+
+    // Windows brings the limit back by itself: here it is only said
+    private void EndBreak()
+    {
+        _settings.FreeUntil = null;
+        SaveSettings();
+        _qosPacer.RequestSoon();
     }
 
     // The read runs in a hidden PowerShell: off the UI thread, one at a time
@@ -869,7 +889,8 @@ internal sealed partial class MainForm : Form, ITrayHost
     {
         bits = Math.Round(bits);
         _qosBits = bits;
-        _events.OnLimit(bits, _settings.Schedule, DateTime.Now, changedAt);
+        if (bits > 0 && _settings.FreeUntil is not null) EndBreak(); // a limit set from elsewhere
+        _events.OnLimit(bits, _settings.FreeUntil is null ? _settings.Schedule : null, DateTime.Now, changedAt);
         var idx = QosChoices.IndexOf(_choices, bits);
         // Policy set elsewhere with a value missing from the list: show its rate as is, in one custom entry
         // at the end that the next such value replaces (the menu does not pile up stale rates)
@@ -931,7 +952,8 @@ internal sealed partial class MainForm : Form, ITrayHost
 
     // s: the window installed by the command, null for a fixed step (which removed it).
     // request: the step in bits for the agent, null for a window.
-    private void ApplyQos(string command, Schedule? s, string? request)
+    // freeHours: the limit is lifted for that long; 0 = it is back, or another one ends the break.
+    private ActionOutcome ApplyQos(string command, Schedule? s, string? request, int freeHours = 0)
     {
         _cboLimit.Enabled = false;
         _limitMsg.SetWorking();
@@ -956,7 +978,9 @@ internal sealed partial class MainForm : Form, ITrayHost
         {
             SetLimitMessage(LimitMessages.Applied, true);
             _settings.Schedule = s;
+            _settings.FreeUntil = freeHours > 0 ? DateTime.UtcNow.AddHours(freeHours) : null;
             SaveSettings();
+            if (freeHours > 0) _events.Add(DateTime.Now, EventKind.Info, $"Limit lifted for {freeHours} h from the tile", EventSource.Limit, "0");
         }
         else
         {
@@ -964,6 +988,7 @@ internal sealed partial class MainForm : Form, ITrayHost
         }
 
         _qosPacer.RequestSoon(); // re-read the real state on the next tick
+        return outcome;
     }
 
     // ---------- Privileged actions ----------

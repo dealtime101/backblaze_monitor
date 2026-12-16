@@ -151,6 +151,15 @@ internal interface ITrayHost
 
     void ShowEvents();
 
+    /// <summary>There is a limit, or time windows: it can be lifted for a while.</summary>
+    bool CanFreeLimit { get; }
+
+    /// <summary>End of the break of the limit (UTC); <c>null</c> = none.</summary>
+    DateTime? LimitFreeUntil { get; }
+
+    /// <summary>Lifts the limit for that many hours; 0 brings it back now.</summary>
+    void FreeLimit(int hours);
+
     /// <summary>The optional vacation mode is set up (settings.txt): its menu exists.</summary>
     bool VacationEnabled { get; }
 
@@ -195,6 +204,8 @@ internal sealed class TrayController : IDisposable
     private readonly ToolStripMenuItem _units;
     private readonly ToolStripMenuItem _graph;
     private readonly ToolStripMenuItem _logon;
+    private readonly ToolStripMenuItem _free = new("No limit for");
+    private readonly ToolStripMenuItem _freeOff = new("Limit back now");
     private readonly ToolStripMenuItem? _vac;
     private readonly ToolStripMenuItem? _vacOff;
     private readonly Icon? _fallbackLogo;
@@ -222,6 +233,16 @@ internal sealed class TrayController : IDisposable
         var quit = new ToolStripMenuItem("Quit");
 
         var items = new List<ToolStripItem> { show, _start, _stop, _restart, new ToolStripSeparator() };
+        foreach (var h in LimitBreak.Hours)
+        {
+            var item = new ToolStripMenuItem(LimitBreak.Label(h));
+            item.Click += (_, _) => Safe(() => host.FreeLimit(h));
+            _free.DropDownItems.Add(item);
+        }
+
+        _freeOff.Click += (_, _) => Safe(() => host.FreeLimit(0));
+        _free.DropDownItems.AddRange(new ToolStripItem[] { new ToolStripSeparator(), _freeOff });
+        items.Add(_free);
         if (host.VacationEnabled)
         {
             _vac = new ToolStripMenuItem("Vacation mode");
@@ -347,6 +368,9 @@ internal sealed class TrayController : IDisposable
         _stop.Enabled = _host.CanStop;
         _restart.Enabled = _host.CanRestart;
         _logon.Checked = _host.IsStartupEnabled();
+        _free.Text = LimitBreak.MenuText(_host.LimitFreeUntil, DateTime.UtcNow);
+        _freeOff.Enabled = _host.LimitFreeUntil is not null;
+        _free.Enabled = _host.CanFreeLimit || _freeOff.Enabled;
         if (_vac is not null)
         {
             // Last known state at once; the fresh read, when it answers, updates the text

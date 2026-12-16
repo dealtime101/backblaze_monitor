@@ -24,7 +24,7 @@ public static class QosCommands
                $"elseif ($bits -gt 0) {{ {neu} $bits -ErrorAction Stop | Out-Null }} }} " +
                $"catch {{ if ($old -and -not (Get-NetQosPolicy -Name '{q}' -ErrorAction SilentlyContinue)) {{ " +
                $"{neu} $old.ThrottleRateAction -ErrorAction SilentlyContinue | Out-Null }}; throw }}; " +
-               $"Unregister-ScheduledTask -TaskName '{BzConstants.ScheduleTask}' -Confirm:$false -ErrorAction SilentlyContinue; ";
+               $"Unregister-ScheduledTask -TaskName '{BzConstants.ScheduleTask}' -Confirm:$false -ErrorAction SilentlyContinue; " + LimitBreak.Forget;
     }
 
     /// <summary>Complete elevated command for a fixed step (0 = no limit). Exit code 0 done, 1 failure.</summary>
@@ -115,7 +115,7 @@ public static class AgentCommands
     /// Number of the installation, part of the encoded command and so of <see cref="IsCurrent"/>. Increase it with
     /// every change to <see cref="GetSetup"/> or GetFolderSetup: installed agents are then reinstalled.
     /// </summary>
-    public const int InstallVersion = 3;
+    public const int InstallVersion = 4;
 
     /// <summary>Source of the event the agent writes when a request fails.</summary>
     public const string EventSource = "BackblazeMonitor";
@@ -137,6 +137,7 @@ public static class AgentCommands
         }
 
         return cmd + $"if ($r -cin {bits}) {{ $bits = [int64]$r; {QosCommands.GetBody()}exit 0 }}\r\n" +
+               LimitBreak.GetAgentLines() +
                // The cause goes to the Application event log, which the tile reads: never to a file, this runs as
                // SYSTEM and the request folder is writable by the user
                $"exit 2 }} catch {{ try {{ [Diagnostics.EventLog]::WriteEntry('{EventSource}', ($_ | Out-String), 'Error') }} catch {{ }}; exit 1 }}";
@@ -144,7 +145,9 @@ public static class AgentCommands
 
     /// <summary>Arguments of the agent task's action: the command, encoded.</summary>
     public static string GetArguments(string agentFile, IEnumerable<long> allowedBits) =>
-        "-NoLogo -NoProfile -NonInteractive -EncodedCommand " + EncodedCommand.Encode(GetCommand(agentFile, allowedBits));
+        ArgumentsStart + EncodedCommand.Encode(GetCommand(agentFile, allowedBits));
+
+    private const string ArgumentsStart = "-NoLogo -NoProfile -NonInteractive -EncodedCommand ";
 
     /// <summary>
     /// Installation, run inside the elevation of an action: a queue (a run started while another is still going
@@ -161,7 +164,9 @@ public static class AgentCommands
         var t = BzConstants.AgentTask;
         return "try {\r\n" +
                GetFolderSetup(agentFile, sid) +
-               $"$a = New-ScheduledTaskAction -Execute '{EscapeSingleQuoted(psHome)}\\powershell.exe' -Argument '{GetArguments(agentFile, allowedBits)}'\r\n" +
+               $"$a = New-ScheduledTaskAction -Execute '{EscapeSingleQuoted(psHome)}\\powershell.exe' -Argument ('{ArgumentsStart}' + " +
+               // Encoded there, not here: encoded twice, the installation would not fit in a Windows command line
+               $"[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes('{EscapeSingleQuoted(GetCommand(agentFile, allowedBits))}')))\r\n" +
                "$o = New-ScheduledTaskSettingsSet -MultipleInstances Queue -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 5)\r\n" +
                $"Register-ScheduledTask -TaskName '{t}' -Action $a -Settings $o -User 'SYSTEM' " +
                "-RunLevel Highest -Force -ErrorAction Stop | Out-Null\r\n" +

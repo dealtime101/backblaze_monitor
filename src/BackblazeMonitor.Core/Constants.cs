@@ -60,6 +60,9 @@ public static class BzConstants
     /// <summary>Name of the SYSTEM scheduled task that switches the time window.</summary>
     public const string ScheduleTask = "BackblazeMonitorSchedule";
 
+    /// <summary>Name of the task that brings the limit back after a break (<see cref="LimitBreak"/>).</summary>
+    public const string BreakTask = "BackblazeMonitorBreak";
+
     /// <summary>Name of the on-demand SYSTEM task that runs the tile's requests.</summary>
     public const string AgentTask = "BackblazeMonitorAgent";
 
