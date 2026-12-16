@@ -181,8 +181,16 @@ public class AlertsTests
     [Fact]
     public void Tracker_stall_is_silent_while_the_service_is_not_running()
     {
-        var t = new AlertTracker();
-        Assert.Null(t.CheckStall(Now.AddHours(-9), 50, "continuously", Now));
+        AlertTracker Ran(string last)
+        {
+            var t = new AlertTracker { StallMin = 120 };
+            t.OnServiceStatus("Running", Now.AddHours(-10));
+            t.OnServiceStatus(last, Now);
+            return t;
+        }
+
+        Assert.Null(Ran("Stopped").CheckStall(Now.AddHours(-9), 50, "continuously", Now));
+        Assert.NotNull(Ran("Running").CheckStall(Now.AddHours(-9), 50, "continuously", Now)); // same silence, service up
     }
 
     // ---------- Service text ----------
