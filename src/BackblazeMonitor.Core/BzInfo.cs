@@ -20,10 +20,16 @@ public sealed record BzInfo(bool Auto, int Throttle, int Threads, string Schedul
     private static readonly Regex ScheduleRx = new("(?<![A-Za-z0-9_])backup_schedule_type=\"([^\"]*)\"", Opt);
 
     /// <summary>Nothing read yet.</summary>
-    public static readonly BzInfo Unknown = new(false, 0, 0, "") { Known = false };
+    public static readonly BzInfo Unknown = new(false, 0, 0, "") { Known = false, ThrottleKnown = false, ThreadsKnown = false };
+
+    /// <summary>net_throttle was read as a number.</summary>
+    public bool ThrottleKnown { get; init; } = true;
+
+    /// <summary>num_backup_threads was read as a number.</summary>
+    public bool ThreadsKnown { get; init; } = true;
 
     /// <summary>
-    /// At least one setting was read from the file. Until then the values are placeholders: the line must not
+    /// The mode (net_auto_throttle) was read from the file. Until then the values are placeholders: the line must not
     /// say "manual, 0 %" nor offer a link that switches Backblaze to automatic on a configuration nobody has seen.
     /// </summary>
     public bool Known { get; init; } = true;
@@ -41,20 +47,15 @@ public sealed record BzInfo(bool Auto, int Throttle, int Threads, string Schedul
     public static BzInfo Parse(string raw, BzInfo? previous = null)
     {
         var info = previous ?? Unknown;
-        var found = false;
         var m = AutoRx.Match(raw);
-        found |= m.Success;
-        if (m.Success) info = info with { Auto = string.Equals(m.Groups[1].Value, "true", StringComparison.OrdinalIgnoreCase) };
+        if (m.Success) info = info with { Known = true, Auto = string.Equals(m.Groups[1].Value, "true", StringComparison.OrdinalIgnoreCase) };
         m = ThrottleRx.Match(raw);
-        found |= m.Success;
-        if (m.Success && int.TryParse(m.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var throttle)) info = info with { Throttle = throttle };
+        if (m.Success && int.TryParse(m.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var throttle)) info = info with { Throttle = throttle, ThrottleKnown = true };
         m = ThreadsRx.Match(raw);
-        found |= m.Success;
-        if (m.Success && int.TryParse(m.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var threads)) info = info with { Threads = threads };
+        if (m.Success && int.TryParse(m.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var threads)) info = info with { Threads = threads, ThreadsKnown = true };
         m = ScheduleRx.Match(raw);
-        found |= m.Success;
         if (m.Success) info = info with { Schedule = m.Groups[1].Value };
-        return found ? info with { Known = true } : info;
+        return info;
     }
 
     /// <summary>
@@ -64,7 +65,7 @@ public sealed record BzInfo(bool Auto, int Throttle, int Threads, string Schedul
     /// </summary>
     public string StateText => !Known ? UnreadText : Auto
         ? "Backblaze: automatic - the limit above is the cap"
-        : string.Format(CultureInfo.InvariantCulture, "Backblaze manual: {0} %, {1} {2} - click for auto", Throttle, Threads, Threads == 1 ? "thread" : "threads");
+        : string.Format(CultureInfo.InvariantCulture, "Backblaze manual: {0} %, {1} {2} - click for auto", Known && !ThrottleKnown ? "?" : Throttle, Known && !ThreadsKnown ? "?" : Threads, ThreadsKnown && Threads == 1 ? "thread" : "threads");
 
     /// <summary>In manual mode the whole text is a link that switches back to auto: true when the link exists.</summary>
     public bool HasLink => Known && !Auto;
