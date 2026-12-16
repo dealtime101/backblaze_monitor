@@ -73,7 +73,7 @@ internal static class QosReader
         };
         var r = ProcessRun.Run(psi, TimeoutMs);
         if (r.TimedOut) throw new TimeoutException($"QoS read: no answer after {TimeoutMs / 1000} s");
-        if (r.ExitCode != 0) throw new InvalidOperationException($"QoS read: PowerShell exited with {r.ExitCode}. {r.Error.Trim()}".Trim());
+        if (r.ExitCode != 0) throw new InvalidOperationException($"QoS read: PowerShell exited with {r.ExitCode}. {PowerShellError.Text(r.Error)}".Trim());
         return QosReadResult.Parse(r.Output);
     }
 }
