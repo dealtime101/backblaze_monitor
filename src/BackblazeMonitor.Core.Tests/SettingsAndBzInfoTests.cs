@@ -174,6 +174,27 @@ public class SettingsAndBzInfoTests
         }
     }
 
+    [Fact]
+    public void Vacation_keys_typed_while_running_survive_the_next_save()
+    {
+        var dir = Directory.CreateTempSubdirectory("bbm-settings").FullName;
+        try
+        {
+            var path = Path.Combine(dir, "settings.txt");
+            var s = Settings.Load(path);
+            Assert.True(s.Save(path));
+            File.AppendAllText(path, "VacationHost=nas\r\nVacationKey=C:\\k\r\n");
+            s.Period = 1;
+            Assert.True(s.Save(path));
+            Assert.Equal("nas", Settings.Load(path).VacationHost);
+            Assert.Equal("C:\\k", Settings.Load(path).VacationKey);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
     // ---------- bzinfo.xml ----------
     // BAC466.33: read in the middle of a rewrite (no closing tag): nothing moves, the stamp is not kept
     [Fact]

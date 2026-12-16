@@ -132,16 +132,17 @@ public sealed class Settings
     /// </summary>
     public bool Save(string path)
     {
-        if (LoadFailed)
+        // Read again even after a good load: the vacation keys are edited by hand, possibly while this runs
+        if (LoadFailed || File.Exists(path))
         {
             try
             {
                 var disk = Parse(File.Exists(path) ? File.ReadAllText(path) : "");
-                if (!_changed.Contains(nameof(TopMost))) _topMost = disk.TopMost;
-                if (!_changed.Contains(nameof(ShowBits))) _showBits = disk.ShowBits;
-                if (!_changed.Contains(nameof(Period))) _period = disk.Period;
-                if (!_changed.Contains(nameof(StallAlertMin))) _stallAlertMin = disk.StallAlertMin;
-                if (!_changed.Contains(nameof(Schedule))) _schedule = disk.Schedule;
+                if (LoadFailed && !_changed.Contains(nameof(TopMost))) _topMost = disk.TopMost;
+                if (LoadFailed && !_changed.Contains(nameof(ShowBits))) _showBits = disk.ShowBits;
+                if (LoadFailed && !_changed.Contains(nameof(Period))) _period = disk.Period;
+                if (LoadFailed && !_changed.Contains(nameof(StallAlertMin))) _stallAlertMin = disk.StallAlertMin;
+                if (LoadFailed && !_changed.Contains(nameof(Schedule))) _schedule = disk.Schedule;
                 if (!_changed.Contains(nameof(VacationHost))) _vacationHost = disk.VacationHost;
                 if (!_changed.Contains(nameof(VacationKey))) _vacationKey = disk.VacationKey;
                 LoadFailed = false;
