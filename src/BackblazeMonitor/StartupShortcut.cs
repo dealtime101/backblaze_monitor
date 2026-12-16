@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using BackblazeMonitor.Core;
 using Microsoft.Win32;
 
@@ -71,7 +70,7 @@ internal static class StartupShortcut
             var exe = ExePath;
             if (exe is null || !File.Exists(LinkPath)) return;
             var target = ReadTarget();
-            // Only a target that was read and differs: an unreadable one (no WScript.Shell) is not "stale", and
+            // Only a target that was read and differs: an unreadable one (damaged link) is not "stale", and
             // rewriting would fail again at every launch
             if (target is not null && !string.Equals(target, exe, StringComparison.OrdinalIgnoreCase)) WriteLink();
         }
@@ -97,60 +96,19 @@ internal static class StartupShortcut
 
     private static string? ReadTarget()
     {
-        object? shell = null;
-        object? link = null;
         try
         {
-            var type = Type.GetTypeFromProgID("WScript.Shell");
-            if (type is null) return null;
-            shell = Activator.CreateInstance(type);
-            dynamic sh = shell!;
-            link = sh.CreateShortcut(LinkPath);
-            dynamic lnk = link!;
-            return (string?)lnk.TargetPath;
+            return ShellLink.ReadTarget(LinkPath);
         }
-        finally
+        catch
         {
-            ReleaseCom(link);
-            ReleaseCom(shell);
+            return null;
         }
     }
 
     private static void WriteLink()
     {
         var exe = ExePath ?? throw new InvalidOperationException("Program path unknown");
-        object? shell = null;
-        object? link = null;
-        try
-        {
-            var type = Type.GetTypeFromProgID("WScript.Shell") ?? throw new InvalidOperationException("WScript.Shell unavailable");
-            shell = Activator.CreateInstance(type);
-            dynamic sh = shell!;
-            link = sh.CreateShortcut(LinkPath);
-            dynamic lnk = link!;
-            lnk.TargetPath = exe;
-            lnk.Arguments = "";
-            lnk.WorkingDirectory = Path.GetDirectoryName(exe) ?? AppPaths.Dir;
-            lnk.IconLocation = exe + ",0";
-            lnk.Description = AppInfo.Name;
-            lnk.Save();
-        }
-        finally
-        {
-            ReleaseCom(link);
-            ReleaseCom(shell);
-        }
-    }
-
-    private static void ReleaseCom(object? com)
-    {
-        try
-        {
-            if (com is not null && Marshal.IsComObject(com)) Marshal.FinalReleaseComObject(com);
-        }
-        catch
-        {
-            // Nothing to do
-        }
+        ShellLink.Write(LinkPath, exe, Path.GetDirectoryName(exe) ?? AppPaths.Dir, AppInfo.Name);
     }
 }
