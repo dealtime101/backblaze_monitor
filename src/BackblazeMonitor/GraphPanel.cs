@@ -177,6 +177,10 @@ internal sealed class GraphPanel : Control
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public GraphHit? Hover { get; set; }
 
+    /// <summary>Events to mark, drawn over the curve.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public IReadOnlyList<GraphMark> Marks { get; set; } = Array.Empty<GraphMark>();
+
     /// <summary>The curve computation threw (raised on each repaint that fails: the owner de-duplicates).</summary>
     public event Action<Exception>? CurveFailed;
 
@@ -209,8 +213,23 @@ internal sealed class GraphPanel : Control
             g.DrawString(text, _font, _message, new RectangleF(0, 0, w, h), _center);
         }
 
+        DrawMarks(g, h);
         g.DrawRectangle(_border, 0, 0, w - 1, h - 1);
         if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(g, ClientRectangle);
+    }
+
+    // A dotted line and a small triangle at the top; faults last, over the others
+    private void DrawMarks(Graphics g, int h)
+    {
+        var size = h / 7f;
+        foreach (var m in Marks.OrderBy(m => m.Kind))
+        {
+            var color = m.Kind switch { EventKind.Fault => UiStyle.Red, EventKind.Pause => UiStyle.LinkAmber, _ => UiStyle.Muted };
+            using var pen = new Pen(Color.FromArgb(150, color)) { DashStyle = DashStyle.Dot };
+            using var brush = new SolidBrush(color);
+            g.DrawLine(pen, m.X, 0f, m.X, h);
+            g.FillPolygon(brush, new[] { new PointF(m.X - size / 2, 0), new PointF(m.X + size / 2, 0), new PointF(m.X, size) });
+        }
     }
 
     private (PointF[], PointF[], bool) ComputeCurve(int w, int h)

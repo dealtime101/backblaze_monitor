@@ -20,6 +20,8 @@ internal sealed partial class MainForm : Form, ITrayHost
     private readonly VolumeSampleStore _volumes = new(AppPaths.Volumes);
     private readonly CompleteBackup _complete = new(AppPaths.Complete);
     private readonly AlertTracker _alerts = new();
+    private readonly EventJournal _events = new(AppPaths.Events); // UI thread only
+    private List<(float X, JournalEvent Event)> _marks = new();
     private readonly AlertPush _push;
     private readonly LimitMessageState _limitMsg = new();
     private readonly QosReadPacer _qosPacer = new();
@@ -75,6 +77,8 @@ internal sealed partial class MainForm : Form, ITrayHost
         ReadFailures.Reported += (path, ex) => LogOnce("read " + Path.GetFileName(path), ex);
         _monitor.LoadHistory();
         _volumes.Load();
+        _events.Load();
+        _events.Add(DateTime.Now, EventKind.Info, "Monitor started");
 
         _tray = new TrayController(this, AppIcon.Load(SystemInformation.SmallIconSize) ?? Icon);
         _tray.SetStatus(UiStyle.Gray, "Backblaze");
@@ -128,6 +132,8 @@ internal sealed partial class MainForm : Form, ITrayHost
     }
 
     public void ShowVolumes() => _ = ShowVolumesAsync();
+
+    void ITrayHost.ShowEvents() => TextDialog.Show(Visible ? this : null, "Events of the last 7 days", _events.GetText(), TopMost, _style.Mono);
 
     // The three reports are read off the UI thread; the dialog opens once they are in.
     private async Task ShowVolumesAsync()
@@ -399,6 +405,7 @@ internal sealed partial class MainForm : Form, ITrayHost
     private void OnClosed()
     {
         _timer.Stop();
+        _events.Add(DateTime.Now, EventKind.Info, "Monitor closed");
         _tray.Dispose();
         // The process ends with the window, so a running tick's own save would never come: wait for its worker
         // (a few seconds at most), then save. If it does not finish, leave the file alone rather than race it.
@@ -569,6 +576,7 @@ internal sealed partial class MainForm : Form, ITrayHost
         _ = UpdateRecentListAsync();
         RenderRemaining(now);
         RenderService(r.Service, r.ServiceFailed, now, r.Witness);
+        _events.OnPass(now);
         SyncQos(now);
         RenderBzState(r.Bz);
 
@@ -586,7 +594,12 @@ internal sealed partial class MainForm : Form, ITrayHost
         var disks = _alerts.CheckDisks(_diskAlerts);
         if (disks.Raised is not null) RaiseAlert(Alerts.DiskTitle, disks.Raised, now);
         // The end of an alert is only sent away: on this screen the tile already shows it
-        foreach (var over in _alerts.TakeRecoveries(_monitor.LastSent, _remaining.Files, _complete).Concat(disks.Over)) _push.Add(Alerts.RecoveredTitle, over, now);
+        foreach (var over in _alerts.TakeRecoveries(_monitor.LastSent, _remaining.Files, _complete).Concat(disks.Over))
+        {
+            _push.Add(Alerts.RecoveredTitle, over, now);
+            if (over != Alerts.RunningAgain) _events.Add(now, EventKind.Info, over); // the service has its own events
+        }
+
         _ = FlushAlertsAsync();
     }
 
@@ -594,6 +607,7 @@ internal sealed partial class MainForm : Form, ITrayHost
     {
         _tray.Balloon(title, text, ToolTipIcon.Warning);
         _push.Add(title, text, now); // leaves at the end of the pass
+        if (title != Alerts.StopTitle) _events.Add(now, EventKind.Fault, title + ": " + text); // the service has its own events
     }
 
     private async Task FlushAlertsAsync()
@@ -664,6 +678,8 @@ internal sealed partial class MainForm : Form, ITrayHost
         _graph.History = _hist;
         _graph.Period = period;
         _graph.State = m.State;
+        _marks = EventJournal.GetMarks(_events.Events, _hist, period, _graph.ClientSize.Width, now);
+        _graph.Marks = _marks.Select(k => new GraphMark(k.X, k.Event.Kind)).ToList();
         UpdateHover();
         _graph.Invalidate();
     }
@@ -681,7 +697,8 @@ internal sealed partial class MainForm : Form, ITrayHost
         }
 
         _graph.Hover = hit;
-        var tip = NetworkTexts.GetChartTip(hit, _tipHelp, _tipText);
+        var near = _hoverX is { } at ? EventJournal.GetHover(_marks, at, _graph.ClientSize.Width) : "";
+        var tip = NetworkTexts.GetChartTip(hit, _tipHelp, _tipText, near);
         if (!string.Equals(tip, _tipNet.GetToolTip(_graph), StringComparison.Ordinal))
         {
             _tipNet.SetToolTip(_graph, tip);
@@ -778,6 +795,7 @@ internal sealed partial class MainForm : Form, ITrayHost
 
         if (statusForAlerts is not null)
         {
+            _events.OnService(statusForAlerts, now, witness, Elapsed.Minutes(_alerts.AskedAt, now) < 5);
             var msg = _alerts.OnServiceStatus(statusForAlerts, now, witness);
             if (msg is not null) RaiseAlert(Alerts.StopTitle, msg, now);
         }
@@ -849,6 +867,7 @@ internal sealed partial class MainForm : Form, ITrayHost
     {
         bits = Math.Round(bits);
         _qosBits = bits;
+        _events.OnLimit(bits, _settings.Schedule, DateTime.Now);
         var idx = QosChoices.IndexOf(_choices, bits);
         // Policy set elsewhere with a value missing from the list: show its rate as is, in one custom entry
         // at the end that the next such value replaces (the menu does not pile up stale rates)
@@ -1065,6 +1084,8 @@ internal sealed partial class MainForm : Form, ITrayHost
         // so no tick can see the stop before this. A failed stop or restart can leave the service stopped, and that
         // stop is ours; only a declined UAC prompt (nothing attempted) records nothing.
         if (action != ServiceAction.Start && ActionOutcomes.CountsAsAsked(outcome)) _alerts.MarkAsked(DateTime.Now);
+        // Stopped and started again with the timer off: no pass saw it
+        if (action == ServiceAction.Restart && outcome == ActionOutcome.Done) _events.Add(DateTime.Now, EventKind.Info, "Service restarted from the tile");
 
         try
         {

@@ -149,6 +149,8 @@ internal interface ITrayHost
 
     void ShowVolumes();
 
+    void ShowEvents();
+
     /// <summary>The optional vacation mode is set up (settings.txt): its menu exists.</summary>
     bool VacationEnabled { get; }
 
@@ -212,6 +214,8 @@ internal sealed class TrayController : IDisposable
         _restart = new ToolStripMenuItem("Restart");
         _units = new ToolStripMenuItem("Rate in MB/s");
         var vols = new ToolStripMenuItem("Progress per disk…");
+        var events = new ToolStripMenuItem("Events of the last 7 days…");
+        events.Click += (_, _) => Safe(host.ShowEvents);
         _graph = new ToolStripMenuItem("Graph");
         foreach (var p in Periods.All) _graph.DropDownItems.Add(new ToolStripMenuItem(p.Text));
         _logon = new ToolStripMenuItem("Start at sign-in");
@@ -239,7 +243,7 @@ internal sealed class TrayController : IDisposable
             items.Add(_vac);
         }
 
-        items.AddRange(new ToolStripItem[] { _units, vols, _graph, new ToolStripSeparator() });
+        items.AddRange(new ToolStripItem[] { _units, vols, events, _graph, new ToolStripSeparator() });
         if (host.AlertUrlEnabled)
         {
             var test = new ToolStripMenuItem("Send a test alert");

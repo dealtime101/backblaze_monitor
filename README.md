@@ -8,7 +8,7 @@ A small Windows tile that watches the **Backblaze** backup service (`bzserv`): s
 
 - **Service status** (running, stopped, ...), with Start / Stop / Restart.
 - **Current upload rate**, all threads combined (sum of the bytes completed over 2 minutes), in Mbps or MB/s (click to switch).
-- **Graph** over 30 min, 24 h or 7 days, or volume sent per day (30 days) and per month (12 months), with the total of the period (right-click to switch) and a tooltip per slice.
+- **Graph** over 30 min, 24 h or 7 days, or volume sent per day (30 days) and per month (12 months), with the total of the period (right-click to switch) and a tooltip per slice. **Marks on the graph** tell why a dip is there: red = the service stopped by itself or an alert, amber = a wanted pause or the computer asleep, grey = the rest (limit changed, service running again, monitor started or closed). The tooltip gives the date and the reason; the whole list is in the menu of the notification-area icon, *Events of the last 7 days…*.
 - **Remaining files and bytes**, with an estimated finish time that counts the limit time windows to come (the window box shows it before you confirm); **progress per disk** (click the "Remaining" line); **date of the last complete backup**.
 - **A disk to look at**: the "Remaining" line turns orange and an alert rings when a disk has made no progress for 7 days while others do, or has been unplugged or out of the Backblaze reports for 7 days. Time with the computer or the tile off does not count as "no progress". A disk you take out of the backup while it is connected is forgotten. `DiskAlertDays=` in `settings.txt` sets 1 to 30 days (0 = never), `IgnoreDisks=E,F` leaves disks out; both are read at launch.
 - **Upload limit** by step, or by **time windows** (up to 4 in the box, each on the days ticked: for example 3 Mbps from 8 am to 10 pm on weekdays and 10 Mbps all day at the weekend), applied through a Windows QoS policy.
@@ -60,7 +60,7 @@ The tile has to be running, and the computer on: a computer that is off sends no
 
 ## Files written
 
-Next to the exe: `settings.txt` (preferences), `historique.txt` (15-minute slices of the last 7 days), `daily.txt` (total sent per day, kept a little over a year; past days, and days when the tile was closed, are filled in from the dates and sizes in Backblaze's own list of finished files), `volumes.txt` (per-disk progress), `complete.txt` (date of the last complete backup), and `error.log` if something goes wrong. They are specific to each machine; delete them to start from scratch.
+Next to the exe: `settings.txt` (preferences), `historique.txt` (15-minute slices of the last 7 days), `daily.txt` (total sent per day, kept a little over a year; past days, and days when the tile was closed, are filled in from the dates and sizes in Backblaze's own list of finished files), `volumes.txt` (per-disk progress), `events.txt` (events of the last 7 days), `complete.txt` (date of the last complete backup), and `error.log` if something goes wrong. They are specific to each machine; delete them to start from scratch.
 
 ## Build and test
 

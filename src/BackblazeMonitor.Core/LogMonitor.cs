@@ -409,6 +409,8 @@ public static class NetworkTexts
         state == NetState.Ok && file.Length > 0 ? "Now sending: " + file + "\r\n" + help : help;
 
     /// <summary>Chart tooltip: the hovered block first, then the help; without a hit, the ordinary tooltip.</summary>
-    public static string GetChartTip(GraphHit? hit, string help, string ordinaryTip) =>
-        hit is null ? ordinaryTip : hit.Text + "\r\n" + help;
+    /// <param name="events">Events marked near the pointer, under the block; empty = none.</param>
+    public static string GetChartTip(GraphHit? hit, string help, string ordinaryTip, string events = "") =>
+        hit is null && events.Length == 0 ? ordinaryTip
+        : string.Join("\r\n", new[] { hit?.Text ?? "", events, help }.Where(s => s.Length > 0));
 }

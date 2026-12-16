@@ -19,6 +19,8 @@ internal static class AppPaths
 
     public static string Daily => Path.Combine(Dir, "daily.txt");
 
+    public static string Events => Path.Combine(Dir, "events.txt");
+
     public static string Complete => Path.Combine(Dir, "complete.txt");
 
     /// <summary>

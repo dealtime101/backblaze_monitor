@@ -35,6 +35,7 @@ public static class Alerts
     public const string CompleteTitle = "Backup not complete";
     public const string DiskTitle = "A disk needs a look";
     public const string RecoveredTitle = "Backblaze is back to normal";
+    public const string RunningAgain = "The service is running again.";
     public const string StopMessage = "The service stopped without going through the monitor: backups are suspended.";
 
     /// <summary>
@@ -185,7 +186,7 @@ public sealed class AlertTracker
         if (_stopOpen && SvcPrev == "Running")
         {
             _stopOpen = false;
-            over.Add("The service is running again.");
+            over.Add(Alerts.RunningAgain);
         }
 
         if (_stallOpen && (remainingFiles == 0 || lastSent > StallFor))
