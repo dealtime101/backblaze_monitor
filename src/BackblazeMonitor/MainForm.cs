@@ -250,7 +250,7 @@ internal sealed partial class MainForm : Form, ITrayHost
         _btnRestart.Click += (_, _) => Guarded("restart", () => ConfirmServiceAction(ServiceAction.Restart));
 
         _btnFiles.Click += (_, _) => Guarded("files", ToggleRecentList);
-        _lvFiles.ItemActivate += (_, _) => Guarded("open file", OpenSelectedFile);
+        _lvFiles.ItemActivate += (_, _) => _ = OpenSelectedFileAsync();
 
         // When minimized, the tile leaves the taskbar for the notification area
         Resize += (_, _) =>
@@ -1028,21 +1028,31 @@ internal sealed partial class MainForm : Form, ITrayHost
     }
 
     // Double-click or Enter: the folder in Explorer with the file selected; if the file is gone, its folder
-    private void OpenSelectedFile()
+    // The disk is asked off the UI thread: a disconnected network drive takes seconds to answer
+    private async Task OpenSelectedFileAsync()
     {
-        if (_lvFiles.SelectedItems.Count == 0 || _lvFiles.SelectedItems[0].Tag is not string path) return;
-        var dir = path.Substring(0, path.LastIndexOf('\\') + 1);
-        if (File.Exists(path))
+        try
         {
-            Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + path + "\"") { UseShellExecute = true });
+            if (_lvFiles.SelectedItems.Count == 0 || _lvFiles.SelectedItems[0].Tag is not string path) return;
+            var dir = path.Substring(0, path.LastIndexOf('\\') + 1);
+            var (file, folder) = await Task.Run(() => File.Exists(path) ? (true, true) : (false, Directory.Exists(dir)));
+            if (IsDisposed) return;
+            if (file)
+            {
+                Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + path + "\"") { UseShellExecute = true });
+            }
+            else if (folder)
+            {
+                Process.Start(new ProcessStartInfo(dir) { UseShellExecute = true });
+            }
+            else
+            {
+                Msg("The file and its folder can no longer be found:\n" + path, "Last files sent", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
         }
-        else if (Directory.Exists(dir))
+        catch (Exception ex)
         {
-            Process.Start(new ProcessStartInfo(dir) { UseShellExecute = true });
-        }
-        else
-        {
-            Msg("The file and its folder can no longer be found:\n" + path, "Last files sent", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            LogOnce("open file", ex);
         }
     }
 }
