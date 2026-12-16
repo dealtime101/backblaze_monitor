@@ -219,7 +219,8 @@ public class AlertsTests
         Assert.Equal(ServiceStatusKind.Transitional, ServiceText.Classify("StartPending"));
         Assert.Equal(ServiceStatusKind.Paused, ServiceText.Classify("Paused"));
         Assert.Equal("Paused", ServiceText.GetStatusText("Paused"));
-        Assert.Equal("Paused", ServiceText.GetStatusText("Paused"));
+        Assert.Equal("Running", ServiceText.GetStatusText("Running"));
+        Assert.Equal("Stopped", ServiceText.GetStatusText("Stopped"));
         Assert.Equal("Starting...", ServiceText.GetStatusText("StartPending"));
         Assert.Equal("'bzserv' does not exist", ServiceText.NotFoundDetails);
     }
