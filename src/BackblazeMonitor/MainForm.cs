@@ -78,6 +78,8 @@ internal sealed partial class MainForm : Form, ITrayHost
         _monitor.LoadHistory();
         _volumes.Load();
         _events.Load();
+        Step("service log", () => _events.Import(
+            ServiceLog.Read(BzPaths.ServiceLogDir, DateTime.UtcNow.AddDays(-7)), PauseWitness.Read(BzPaths.PauseWitnessPath), DateTime.Now));
         _events.Add(DateTime.Now, EventKind.Info, "Monitor started");
 
         _tray = new TrayController(this, AppIcon.Load(SystemInformation.SmallIconSize) ?? Icon);
@@ -795,7 +797,7 @@ internal sealed partial class MainForm : Form, ITrayHost
 
         if (statusForAlerts is not null)
         {
-            _events.OnService(statusForAlerts, now, witness, Elapsed.Minutes(_alerts.AskedAt, now) < 5);
+            _events.OnService(statusForAlerts, now, witness);
             var msg = _alerts.OnServiceStatus(statusForAlerts, now, witness);
             if (msg is not null) RaiseAlert(Alerts.StopTitle, msg, now);
         }
@@ -850,8 +852,8 @@ internal sealed partial class MainForm : Form, ITrayHost
         _qosReading = true;
         try
         {
-            var bits = await Task.Run(QosReader.Read);
-            if (bits is { } b && !_acting) ApplyQosBits(b);
+            var (bits, changedAt) = await Task.Run(() => (QosReader.Read(), QosReader.ChangedAt()));
+            if (bits is { } b && !_acting) ApplyQosBits(b, changedAt);
         }
         catch (Exception ex)
         {
@@ -863,11 +865,11 @@ internal sealed partial class MainForm : Form, ITrayHost
         }
     }
 
-    private void ApplyQosBits(double bits)
+    private void ApplyQosBits(double bits, DateTime? changedAt)
     {
         bits = Math.Round(bits);
         _qosBits = bits;
-        _events.OnLimit(bits, _settings.Schedule, DateTime.Now);
+        _events.OnLimit(bits, _settings.Schedule, DateTime.Now, changedAt);
         var idx = QosChoices.IndexOf(_choices, bits);
         // Policy set elsewhere with a value missing from the list: show its rate as is, in one custom entry
         // at the end that the next such value replaces (the menu does not pile up stale rates)
@@ -1083,9 +1085,13 @@ internal sealed partial class MainForm : Form, ITrayHost
         // the click (a UAC prompt left open for a few minutes would eat the guard). The timer is stopped meanwhile,
         // so no tick can see the stop before this. A failed stop or restart can leave the service stopped, and that
         // stop is ours; only a declined UAC prompt (nothing attempted) records nothing.
-        if (action != ServiceAction.Start && ActionOutcomes.CountsAsAsked(outcome)) _alerts.MarkAsked(DateTime.Now);
-        // Stopped and started again with the timer off: no pass saw it
-        if (action == ServiceAction.Restart && outcome == ActionOutcome.Done) _events.Add(DateTime.Now, EventKind.Info, "Service restarted from the tile");
+        if (action != ServiceAction.Start && ActionOutcomes.CountsAsAsked(outcome))
+        {
+            _alerts.MarkAsked(DateTime.Now);
+            // A restart that worked stopped and started with the timer off, no pass saw it; otherwise the stop is still to be seen
+            if (action == ServiceAction.Restart && outcome == ActionOutcome.Done) _events.Add(DateTime.Now, EventKind.Info, "Service restarted from the tile", EventSource.Service, "Running");
+            else _events.MarkAsked(DateTime.Now);
+        }
 
         try
         {

@@ -91,6 +91,20 @@ internal static class QosReader
     private const int TimeoutMs = 20_000;
 
     /// <summary>
+    /// When Windows last wrote the policy (local time), or removed it: then the folder of the policies, unless others are
+    /// in it. <c>null</c> = unknown.
+    /// </summary>
+    public static DateTime? ChangedAt()
+    {
+        using var all = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Windows\QoS");
+        using var ours = all?.OpenSubKey(BzConstants.QosName);
+        var key = ours ?? (all?.SubKeyCount == 0 ? all : null);
+        if (key is null) return null;
+        var z = IntPtr.Zero;
+        return Native.RegQueryInfoKey(key.Handle, z, z, z, z, z, z, z, z, z, z, out var t) == 0 && t > 0 ? DateTime.FromFileTime(t) : null;
+    }
+
+    /// <summary>
     /// Current throttle in bits/s (0 = no policy). Null when the output could not be understood (the
     /// caller keeps what it shows). A failure to run it (no PowerShell, a script error, a timeout) throws, with
     /// the exit code and PowerShell error text in the message: the caller logs it once and keeps what it

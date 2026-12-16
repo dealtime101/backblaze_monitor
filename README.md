@@ -60,7 +60,7 @@ The tile has to be running, and the computer on: a computer that is off sends no
 
 ## Files written
 
-Next to the exe: `settings.txt` (preferences), `historique.txt` (15-minute slices of the last 7 days), `daily.txt` (total sent per day, kept a little over a year; past days, and days when the tile was closed, are filled in from the dates and sizes in Backblaze's own list of finished files), `volumes.txt` (per-disk progress), `events.txt` (events of the last 7 days), `complete.txt` (date of the last complete backup), and `error.log` if something goes wrong. They are specific to each machine; delete them to start from scratch.
+Next to the exe: `settings.txt` (preferences), `historique.txt` (15-minute slices of the last 7 days), `daily.txt` (total sent per day, kept a little over a year; past days, and days when the tile was closed, are filled in from the dates and sizes in Backblaze's own list of finished files), `volumes.txt` (per-disk progress), `events.txt` (events of the last 7 days; the service stops that happened while the tile was closed are filled in from Backblaze's own service log, which goes back two or three days), `complete.txt` (date of the last complete backup), and `error.log` if something goes wrong. They are specific to each machine; delete them to start from scratch.
 
 ## Build and test
 

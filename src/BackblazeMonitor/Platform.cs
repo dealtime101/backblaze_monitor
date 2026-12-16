@@ -205,6 +205,11 @@ internal static class Native
     [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     public static extern IntPtr OpenService(IntPtr scManager, string serviceName, uint access);
 
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, EntryPoint = "RegQueryInfoKeyW")]
+    public static extern int RegQueryInfoKey(
+        Microsoft.Win32.SafeHandles.SafeRegistryHandle key, IntPtr cls, IntPtr clsLength, IntPtr reserved, IntPtr subKeys, IntPtr maxSubKey, IntPtr maxClass,
+        IntPtr values, IntPtr maxName, IntPtr maxValue, IntPtr security, out long lastWrite);
+
     [DllImport("advapi32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool CloseServiceHandle(IntPtr handle);

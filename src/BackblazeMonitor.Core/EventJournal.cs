@@ -70,14 +70,16 @@ public sealed class EventJournal
 
     /// <summary>The service state of this pass ("" = no such service). States that only last a moment are left out.</summary>
     /// <param name="witness">The stop was wanted by an external tool.</param>
-    /// <param name="asked">A stop or restart was asked from the tile in the last minutes.</param>
-    public void OnService(string status, DateTime now, PauseWitness? witness, bool asked)
+    public void OnService(string status, DateTime now, PauseWitness? witness)
     {
         var kind = ServiceText.Classify(status);
         if (kind == ServiceStatusKind.Transitional) return;
         if (!_loaded) Load();
         var before = Last(EventSource.Service);
         if (before is null ? kind == ServiceStatusKind.Running : before.State == status) return;
+        // The request explains one stop: the next one, even a minute later, is something else
+        var asked = kind == ServiceStatusKind.Stopped && _askedAt is { } t && Elapsed.Minutes(t, now) < 5;
+        if (kind == ServiceStatusKind.Stopped) _askedAt = null;
         // Seen for the first time since the launch: it may have happened long before
         var since = _seenService ? "" : " (found so at launch)";
         var (shown, text) = kind switch
@@ -85,7 +87,7 @@ public sealed class EventJournal
             ServiceStatusKind.Running => (EventKind.Info, "Service running"),
             ServiceStatusKind.NotFound => (EventKind.Fault, "Service not found"),
             ServiceStatusKind.Paused => (EventKind.Pause, "Service paused"),
-            _ when witness is not null => (EventKind.Pause, "Paused by arr-watch" + (witness.Why.Length > 0 ? ": " + witness.Why : "")),
+            _ when witness is not null => (EventKind.Pause, PausedText(witness)),
             _ when asked => (EventKind.Pause, "Service stopped from the tile"),
             _ => (EventKind.Fault, "Service stopped, not from the tile"),
         };
@@ -93,17 +95,50 @@ public sealed class EventJournal
     }
 
     private bool _seenService;
+    private bool _seenLimit;
+    private DateTime? _askedAt;
 
-    /// <summary>The limit just read.</summary>
-    /// <param name="schedule">The time windows in place: said when the limit is theirs.</param>
-    public void OnLimit(double bits, Schedule? schedule, DateTime now)
+    /// <summary>A stop was asked from the tile: the next one seen, in the 5 minutes, is that one.</summary>
+    public void MarkAsked(DateTime now) => _askedAt = now;
+
+    /// <summary>
+    /// Adds the starts and stops found in <see cref="ServiceLog"/>, except those already here: called at the launch,
+    /// before the first <see cref="OnService"/>, for the time the monitor was closed.
+    /// </summary>
+    public void Import(IEnumerable<JournalEvent> found, PauseWitness? witness, DateTime now)
     {
         if (!_loaded) Load();
+        foreach (var e in found)
+        {
+            if (e.At > now || e.At < now.AddDays(-KeepDays)) continue;
+            if (_events.Any(k => k.Source == EventSource.Service && k.State == e.State && Math.Abs((k.At - e.At).TotalMinutes) <= 2)) continue;
+            var paused = e.State == "Stopped" && witness is not null && e.At >= witness.At.AddSeconds(-5) && e.At <= witness.At.AddMinutes(5);
+            _events.Add(paused ? e with { Text = PausedText(witness!) } : e);
+            _dirty = true;
+        }
+
+        if (!_dirty) return;
+        Prune(now);
+        Save();
+    }
+
+    private static string PausedText(PauseWitness witness) => "Paused by arr-watch" + (witness.Why.Length > 0 ? ": " + witness.Why : "");
+
+    /// <summary>The limit just read.</summary>
+    /// <param name="changedAt">When Windows last wrote it; <c>null</c> = unknown.</param>
+    /// <param name="schedule">The time windows in place: said when the limit is theirs.</param>
+    public void OnLimit(double bits, Schedule? schedule, DateTime now, DateTime? changedAt = null)
+    {
+        if (!_loaded) Load();
+        var first = !_seenLimit;
+        _seenLimit = true;
         var state = bits.ToString("F0", CultureInfo.InvariantCulture);
-        if ((Last(EventSource.Limit)?.State ?? "0") == state) return;
-        // The task switches at the minute, the limit is read up to a minute later
+        var before = Last(EventSource.Limit);
+        if ((before?.State ?? "0") == state) return;
+        var dated = changedAt <= now && (before is null || changedAt > before.At);
+        if (dated) now = changedAt!.Value;
         var why = schedule is not null && Math.Abs(schedule.BitsAt(now) - bits) < 8 ? " (time window)" : "";
-        Add(now, EventKind.Info, (bits > 0 ? "Limit: " + QosChoices.LabelFor(bits) : "No more limit") + why, EventSource.Limit, state);
+        Add(now, EventKind.Info, (bits > 0 ? "Limit: " + QosChoices.LabelFor(bits) : "No more limit") + why + (first && !dated ? " (found so at launch)" : ""), EventSource.Limit, state);
     }
 
     /// <summary>To call on every pass, after <see cref="OnService"/>: a long time without one is an event too.</summary>
@@ -171,7 +206,7 @@ public sealed class EventJournal
         }
     }
 
-    private static string Line(JournalEvent e) => e.At.ToString("ddd d, HH':'mm", BzConstants.English) + "  " + e.Text;
+    private static string Line(JournalEvent e) => e.At.ToString("ddd MMM d, HH':'mm", BzConstants.English) + "  " + e.Text;
 
     /// <summary>The list, the latest first.</summary>
     public string GetText() => _events.Count == 0
@@ -187,19 +222,22 @@ public sealed class EventJournal
         return (hist.First, p.ByMonth is { } byMonth ? byMonth ? hist.First.AddMonths(n) : hist.First.AddDays(n) : hist.First.AddSeconds((double)n * p.Step));
     }
 
-    /// <summary>The marks of a chart <paramref name="w"/> wide. None in the view by month: a week is a few pixels there.</summary>
+    /// <summary>The marks of a chart <paramref name="w"/> wide.</summary>
     public static List<(float X, JournalEvent Event)> GetMarks(IEnumerable<JournalEvent> events, HistoryResult? hist, int period, int w, DateTime now)
     {
         var (from, to) = GetSpan(hist, period, now);
-        return Periods.At(period).ByMonth == true ? new()
-            : events.Where(e => e.At >= from && e.At < to && e.At <= now).Select(e => ((float)((e.At - from) / (to - from) * w), e)).ToList();
+        return events.Where(e => e.At >= from && e.At < to && e.At <= now).Select(e => ((float)((e.At - from) / (to - from) * w), e)).ToList();
     }
 
-    /// <summary>Tooltip text: the events within a few pixels of column <paramref name="x"/>; empty when there is none.</summary>
+    /// <summary>
+    /// Tooltip text: the events within a few pixels of column <paramref name="x"/>; empty when there is none. When there are
+    /// too many (in the view by month the 7 days are a few pixels), the faults are said first, then the latest.
+    /// </summary>
     public static string GetHover(IEnumerable<(float X, JournalEvent Event)> marks, double x, int w)
     {
         const int max = 4;
-        var near = marks.Where(m => Math.Abs(m.X - x) <= w / 54.0).Select(m => Line(m.Event)).ToList();
-        return string.Join("\r\n", near.Take(max)) + (near.Count > max ? $"\r\n... and {near.Count - max} more" : "");
+        var near = marks.Where(m => Math.Abs(m.X - x) <= w / 54.0).Select(m => m.Event).ToList();
+        var said = near.OrderByDescending(e => e.Kind == EventKind.Fault).ThenByDescending(e => e.At).Take(max).OrderBy(e => e.At);
+        return string.Join("\r\n", said.Select(Line)) + (near.Count > max ? $"\r\n... and {near.Count - max} more" : "");
     }
 }

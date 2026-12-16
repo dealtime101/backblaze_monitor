@@ -88,6 +88,9 @@ public static class BzPaths
 
     public static string LogDir => Path.Combine(BzData, "bzlogs", "bzreports_lastfilestransmitted");
 
+    /// <summary>Folder of the logs of the service itself (bzserv*.log).</summary>
+    public static string ServiceLogDir => Path.Combine(BzData, "bzlogs", "bzserv");
+
     /// <summary>Folder of Backblaze's record of finished files (bz_done_*.dat).</summary>
     public static string DoneDir => Path.Combine(BzData, "bzbackup", "bzdatacenter");
 
