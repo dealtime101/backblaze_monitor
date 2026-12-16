@@ -37,10 +37,23 @@ internal sealed class ActionLabel : Label
         if (e.KeyCode is Keys.Enter or Keys.Space && e.Modifiers == Keys.None)
         {
             e.Handled = true;
-            Activated?.Invoke(this, EventArgs.Empty);
+            // Windows repeats KeyDown while the key is held: one press, one action
+            if (!_keyHeld)
+            {
+                _keyHeld = true;
+                Activated?.Invoke(this, EventArgs.Empty);
+            }
         }
 
         base.OnKeyDown(e);
+    }
+
+    private bool _keyHeld;
+
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        if (e.KeyCode is Keys.Enter or Keys.Space) _keyHeld = false;
+        base.OnKeyUp(e);
     }
 
     protected override void OnMouseDown(MouseEventArgs e)
@@ -58,6 +71,7 @@ internal sealed class ActionLabel : Label
 
     protected override void OnLostFocus(EventArgs e)
     {
+        _keyHeld = false; // the KeyUp goes elsewhere
         Invalidate();
         base.OnLostFocus(e);
     }
