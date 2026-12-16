@@ -111,6 +111,10 @@ public static class LogReader
     /// <summary>Most bytes taken from a log in one pass.</summary>
     public const long MaxChunkBytes = 16L * 1024 * 1024;
 
+    /// <summary>3 when the bytes start with a UTF-8 byte order mark, 0 otherwise.</summary>
+    internal static int BomLength(byte[] buffer, int count) =>
+        count >= 3 && buffer[0] == 0xEF && buffer[1] == 0xBB && buffer[2] == 0xBF ? 3 : 0;
+
     /// <summary>
     /// Pure core: from the bytes read at <paramref name="pos"/>, keeps the complete lines only.
     /// </summary>
@@ -123,7 +127,7 @@ public static class LogReader
         if (read > 0) end = Array.LastIndexOf(buffer, (byte)10, read - 1) + 1;
         // A UTF-8 byte order mark at the start of the file is not text: left in, it would sit before the first
         // line's timestamp and the anchored patterns would skip that line
-        var skip = pos == 0 && end >= 3 && buffer[0] == 0xEF && buffer[1] == 0xBB && buffer[2] == 0xBF ? 3 : 0;
+        var skip = pos == 0 ? BomLength(buffer, end) : 0;
         return new LogChunk(Encoding.UTF8.GetString(buffer, skip, end - skip), pos + end);
     }
 
@@ -225,7 +229,8 @@ public static class SharedFile
                 read += n;
             }
 
-            return Encoding.UTF8.GetString(buf, 0, read);
+            var skip = LogReader.BomLength(buf, read);
+            return Encoding.UTF8.GetString(buf, skip, read - skip);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OutOfMemoryException)
         {
