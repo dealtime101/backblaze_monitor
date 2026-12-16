@@ -9,6 +9,7 @@ internal static class Program
     private const string AppUserModelId = "BackblazeMonitor.Tile";
 
     private static int _errorBoxShown;
+    private static int _fatalBoxShown; // separate: a warning shown earlier must not silence the crash
 
     [STAThread]
     private static void Main()
@@ -103,7 +104,7 @@ internal static class Program
     private static void OnFatal(string where, Exception ex, bool recoverable)
     {
         var logPath = ErrorLog.Write(where, ex);
-        if (Interlocked.Exchange(ref _errorBoxShown, 1) != 0) return;
+        if (Interlocked.Exchange(ref recoverable ? ref _errorBoxShown : ref _fatalBoxShown, 1) != 0) return;
         try
         {
             MessageBox.Show(
