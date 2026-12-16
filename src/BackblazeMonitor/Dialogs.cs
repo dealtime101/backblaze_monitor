@@ -2,14 +2,15 @@ using BackblazeMonitor.Core;
 
 namespace BackblazeMonitor;
 
-/// <summary>Modal box that asks for the time window ("08:00-22:00=3") and its days. Replaces the VisualBasic InputBox.</summary>
+/// <summary>Modal box that asks for the time windows: one per line ("08:00-22:00=3"), each with its days.</summary>
 internal sealed class ScheduleDialog : Form
 {
-    private readonly TextBox _text;
-    private readonly List<CheckBox> _days = new();
+    private const int TextWidth = 120;
+    private const int DayWidth = 54;
+    private const int RowHeight = 28;
+    private const int InnerWidth = TextWidth + 8 + 7 * DayWidth;
 
-    // What is typed and ticked, as one specification
-    private string Spec => Schedule.WithDays(_text.Text.Trim(), _days.Where(d => d.Checked).Sum(d => (int)d.Tag!));
+    private readonly List<(TextBox Text, CheckBox[] Days)> _rows = new();
 
     private ScheduleDialog(Schedule initial, bool topMost, Func<string, string> preview)
     {
@@ -23,91 +24,106 @@ internal sealed class ScheduleDialog : Form
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.CenterScreen;
         TopMost = topMost;
-        ClientSize = new Size(400, 210);
         Font = SystemFonts.MessageBoxFont ?? Font;
 
-        // The prompt takes the height its text needs with the system font; the field and the buttons sit below it
-        var promptHeight = DialogLayout.TextHeight(ScheduleTexts.Prompt, Font, 376, DeviceDpi);
-        var prompt = new Label
+        // The prompt takes the height its text needs with the system font; the lines and the buttons sit below it
+        var promptHeight = DialogLayout.TextHeight(ScheduleTexts.Prompt, Font, InnerWidth, DeviceDpi);
+        Controls.Add(new Label
         {
             Text = ScheduleTexts.Prompt,
             Location = new Point(12, 12),
-            Size = new Size(376, promptHeight),
+            Size = new Size(InnerWidth, promptHeight),
             AutoSize = false,
-        };
-        var fieldTop = 12 + promptHeight + 8;
-        _text = new TextBox
+        });
+        var top = 12 + promptHeight + 8;
+        var tab = 0;
+        for (var i = 0; i < Math.Max(ScheduleTexts.Lines, initial.Windows.Count); i++, top += RowHeight)
         {
-            Text = initial.Hours,
-            Location = new Point(12, fieldTop),
-            Size = new Size(376, 23),
-            TabIndex = 0,
-            AccessibleName = "Time window",
-        };
-        foreach (var (name, day, bit) in Schedule.Week)
-        {
-            _days.Add(new CheckBox
+            var window = i < initial.Windows.Count ? initial.Windows[i] : null;
+            var text = new TextBox
             {
-                Text = name,
-                Tag = bit,
-                Checked = (initial.Days & bit) != 0,
-                Location = new Point(12 + _days.Count * 54, fieldTop + 30),
-                Size = new Size(53, 22),
-                TabIndex = 1 + _days.Count,
-                AccessibleName = day.ToString(),
-            });
+                Text = window?.Hours ?? "",
+                Location = new Point(12, top),
+                Size = new Size(TextWidth, 23),
+                TabIndex = tab++,
+                AccessibleName = $"Time window {i + 1}",
+            };
+            var days = LimitWindow.Week.Select((d, n) => new CheckBox
+            {
+                Text = d.Name,
+                Tag = d.Bit,
+                Checked = ((window?.Days ?? LimitWindow.EveryDay) & d.Bit) != 0,
+                Location = new Point(12 + TextWidth + 8 + n * DayWidth, top + 1),
+                Size = new Size(DayWidth - 1, 22),
+                TabIndex = tab++,
+                AccessibleName = $"{d.Day}, time window {i + 1}",
+            }).ToArray();
+            _rows.Add((text, days));
+            Controls.Add(text);
+            Controls.AddRange(days);
         }
 
-        // The finish with the window being typed, before it is applied
+        // The finish with the windows being typed, before they are applied; or the line that is not right
         var effect = new Label
         {
-            Text = preview(Spec),
-            Location = new Point(12, fieldTop + 56),
-            Size = new Size(376, 18),
+            Location = new Point(12, top + 2),
+            Size = new Size(InnerWidth, 18),
             AutoSize = false,
             AutoEllipsis = true,
         };
+        top += 24;
         var ok = new Button
         {
             Text = "OK",
             DialogResult = DialogResult.OK,
-            Location = new Point(232, fieldTop + 78),
+            Location = new Point(12 + InnerWidth - 156, top),
             Size = new Size(75, 26),
-            TabIndex = 8,
+            TabIndex = tab++,
         };
         var cancel = new Button
         {
             Text = "Cancel",
             DialogResult = DialogResult.Cancel,
-            Location = new Point(313, fieldTop + 78),
+            Location = new Point(12 + InnerWidth - 75, top),
             Size = new Size(75, 26),
-            TabIndex = 9,
+            TabIndex = tab,
         };
-        ClientSize = new Size(400, fieldTop + 78 + 26 + 8);
-        Controls.AddRange(new Control[] { prompt, _text, effect, ok, cancel });
-        Controls.AddRange(_days.ToArray<Control>());
-        _text.TextChanged += (_, _) => effect.Text = preview(Spec);
-        foreach (var d in _days)
-        {
-            d.CheckedChanged += (_, _) =>
-            {
-                effect.Text = preview(Spec);
-                ok.Enabled = _days.Any(x => x.Checked);
-            };
-        }
-
+        ClientSize = new Size(InnerWidth + 24, top + 26 + 8);
+        Controls.AddRange(new Control[] { effect, ok, cancel });
         AcceptButton = ok;
         CancelButton = cancel;
+
+        void Recheck()
+        {
+            var wrong = Lines.FirstOrDefault(l => LimitWindow.Parse(l) is null);
+            effect.Text = wrong is null ? preview(Spec) : "Not a time window: " + wrong;
+            ok.Enabled = Schedule.Parse(Spec) is not null;
+        }
+
+        foreach (var (text, days) in _rows)
+        {
+            text.TextChanged += (_, _) => Recheck();
+            foreach (var d in days) d.CheckedChanged += (_, _) => Recheck();
+        }
+
+        Recheck();
         ResumeLayout(false);
         Shown += (_, _) =>
         {
-            _text.SelectAll();
-            _text.Focus();
+            _rows[0].Text.SelectAll();
+            _rows[0].Text.Focus();
         };
     }
 
+    // The lines filled in, days included
+    private IEnumerable<string> Lines => _rows
+        .Where(r => !string.IsNullOrWhiteSpace(r.Text.Text))
+        .Select(r => LimitWindow.WithDays(r.Text.Text.Trim(), r.Days.Where(d => d.Checked).Sum(d => (int)d.Tag!)));
+
+    private string Spec => string.Join("; ", Lines);
+
     /// <summary>Shows the box. Returns the specification, days included, or <c>null</c> when cancelled.</summary>
-    /// <param name="preview">Text shown under the field for what is typed so far.</param>
+    /// <param name="preview">Text shown under the lines for what is typed so far.</param>
     public static string? Prompt(IWin32Window? owner, Schedule initial, bool topMost, Func<string, string> preview)
     {
         using var d = new ScheduleDialog(initial, topMost, preview);

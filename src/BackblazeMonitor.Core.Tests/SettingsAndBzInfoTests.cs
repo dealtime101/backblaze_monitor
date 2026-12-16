@@ -37,7 +37,7 @@ public class SettingsAndBzInfoTests
         Assert.Equal(0, back.StallAlertMin);
         Assert.Equal(0, back.CompleteAlertDays);
         Assert.Equal("22:00-06:00=5", back.Schedule!.Text);
-        Assert.Equal(1320, back.Schedule.Start);
+        Assert.Equal(1320, back.Schedule.Windows[0].Start);
     }
 
     [Fact]

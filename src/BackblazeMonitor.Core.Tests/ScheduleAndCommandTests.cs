@@ -12,7 +12,7 @@ public class ScheduleAndCommandTests
     // ---------- Input and next switch ----------
     [Fact]
     public void Window_read() =>
-        Assert.Equal("480 1320 3 08:00-22:00=3", $"{Day.Start} {Day.End} {Day.Mbps} {Day.Text}");
+        Assert.Equal("480 1320 3 08:00-22:00=3", $"{Day.Windows[0].Start} {Day.Windows[0].End} {Day.Windows[0].Mbps} {Day.Text}");
 
     [Fact]
     public void Window_normalised() => Assert.Equal("08:05-22:00=3", Schedule.Parse(" 8:05 - 22:00 = 3 ")!.Text);
@@ -60,7 +60,7 @@ public class ScheduleAndCommandTests
     [InlineData(480, true)]
     [InlineData(1319, true)]
     [InlineData(1320, false)]
-    public void Window_contains_is_start_inclusive_end_exclusive(int minute, bool inside) => Assert.Equal(inside, Day.Contains(new DateTime(2026, 9, 25).AddMinutes(minute)));
+    public void Window_contains_is_start_inclusive_end_exclusive(int minute, bool inside) => Assert.Equal(inside, Day.BitsAt(new DateTime(2026, 9, 25).AddMinutes(minute)) > 0);
 
     // ---------- Command text (built here, run elsewhere: compared literally) ----------
     private const string Q = "BackblazeMonitorThrottle";
@@ -100,9 +100,9 @@ public class ScheduleAndCommandTests
     {
         var c = ScheduleCommands.GetCommand(Day);
         Assert.Contains("$d = (Get-Date).AddSeconds(30)\r\n", c);
-        Assert.Contains("if (Test-InSchedule @{ Start = 480; End = 1320; Days = 0, 1, 2, 3, 4, 5, 6 } $d) {\r\n", c);
-        Assert.Contains("Set-NetQosPolicy -Name 'BackblazeMonitorThrottle' -ThrottleRateActionBitsPerSecond 3000000 -ErrorAction Stop }\r\n", c);
-        Assert.Contains("New-NetQosPolicy -Name 'BackblazeMonitorThrottle' -AppPathNameMatchCondition 'bztransmit.exe' -NetworkProfile All -ThrottleRateActionBitsPerSecond 3000000 -ErrorAction Stop | Out-Null } }\r\n", c);
+        Assert.Contains("foreach ($s in @(@{ Start = 480; End = 1320; Days = 0, 1, 2, 3, 4, 5, 6; Bits = 3000000 })) { if ((Test-InSchedule $s $d) -and ($bits -eq 0 -or $s.Bits -lt $bits)) { $bits = $s.Bits } }\r\nif ($bits -gt 0) {\r\n", c);
+        Assert.Contains("Set-NetQosPolicy -Name 'BackblazeMonitorThrottle' -ThrottleRateActionBitsPerSecond $bits -ErrorAction Stop }\r\n", c);
+        Assert.Contains("New-NetQosPolicy -Name 'BackblazeMonitorThrottle' -AppPathNameMatchCondition 'bztransmit.exe' -NetworkProfile All -ThrottleRateActionBitsPerSecond $bits -ErrorAction Stop | Out-Null } }\r\n", c);
         Assert.EndsWith("elseif (Get-NetQosPolicy -Name 'BackblazeMonitorThrottle' -ErrorAction SilentlyContinue) { Remove-NetQosPolicy -Name 'BackblazeMonitorThrottle' -Confirm:$false -ErrorAction Stop }", c);
         Assert.StartsWith("function Test-InSchedule { param($s, [DateTime]$t) ", c);
         Assert.Contains("@{ Start = 1320; End = 360; Days = ", ScheduleCommands.GetCommand(Night));

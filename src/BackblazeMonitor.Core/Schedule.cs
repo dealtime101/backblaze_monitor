@@ -5,16 +5,15 @@ using System.Text.RegularExpressions;
 namespace BackblazeMonitor.Core;
 
 /// <summary>
-/// A limit time window such as "08:00-22:00=3": 3 Mbps from 8 am to 10 pm, no limit the rest of the time.
-/// An end earlier than the start wraps past midnight. Days may follow ("08:00-22:00=3 Mon,Tue"): those the window
-/// starts on, so a Friday window past midnight ends on Saturday. No day = every day.
+/// One limit time window such as "08:00-22:00=3": 3 Mbps from 8 am to 10 pm. An end earlier than the start wraps past
+/// midnight, 24:00 is the end of the day. Days may follow ("08:00-22:00=3 Mon,Tue"): those the window starts on, so a
+/// Friday window past midnight ends on Saturday. No day = every day.
 /// </summary>
 /// <param name="Start">Start, in minutes of the day.</param>
-/// <param name="End">End, in minutes of the day.</param>
+/// <param name="End">End, in minutes of the day (1440 = 24:00).</param>
 /// <param name="Mbps">Limit during the window, in Mbps (1 to 99).</param>
-/// <param name="Text">Normalised text ("08:05-22:00=3"), the form saved in settings.txt.</param>
 /// <param name="Days">Days the window starts on: bit 0 = Sunday, as <see cref="DayOfWeek"/>.</param>
-public sealed record Schedule(int Start, int End, int Mbps, string Text, int Days = Schedule.EveryDay)
+public sealed record LimitWindow(int Start, int End, int Mbps, int Days = LimitWindow.EveryDay)
 {
     /// <summary>Mask of the seven days.</summary>
     public const int EveryDay = 127;
@@ -28,22 +27,19 @@ public sealed record Schedule(int Start, int End, int Mbps, string Text, int Day
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
     /// <summary>Parses a window specification. Invalid yields <c>null</c>.</summary>
-    public static Schedule? Parse(string? spec)
+    public static LimitWindow? Parse(string? spec)
     {
         var m = Spec.Match(spec ?? "");
         if (!m.Success) return null;
         var g = new int[5];
         for (var i = 0; i < 5; i++) g[i] = int.Parse(m.Groups[i + 1].Value, CultureInfo.InvariantCulture);
         int h1 = g[0], m1 = g[1], h2 = g[2], m2 = g[3], n = g[4];
-        if (h1 > 23 || h2 > 23 || m1 > 59 || m2 > 59 || n < 1) return null;
         var start = h1 * 60 + m1;
         var end = h2 * 60 + m2;
-        if (start == end) return null;
-        var text = string.Create(CultureInfo.InvariantCulture, $"{h1:00}:{m1:00}-{h2:00}:{m2:00}={n}");
+        if (h1 > 23 || m1 > 59 || m2 > 59 || end > 1440 || n < 1 || start == end) return null;
         var named = m.Groups[6].Value;
         var days = Week.Where(d => named.Contains(d.Name, StringComparison.OrdinalIgnoreCase)).Sum(d => d.Bit);
-        if (days == 0) days = EveryDay;
-        return new Schedule(start, end, n, WithDays(text, days), days);
+        return new LimitWindow(start, end, n, days == 0 ? EveryDay : days);
     }
 
     /// <summary>A specification with no day in it, completed with <paramref name="days"/>. No day at all gives a text <see cref="Parse"/> rejects.</summary>
@@ -51,8 +47,11 @@ public sealed record Schedule(int Start, int End, int Mbps, string Text, int Day
         days == EveryDay || string.IsNullOrWhiteSpace(spec) ? spec
         : spec + " " + (days == 0 ? "no day" : string.Join(",", Week.Where(d => (days & d.Bit) != 0).Select(d => d.Name)));
 
-    /// <summary>The text without its days.</summary>
-    public string Hours => Text.Split(' ')[0];
+    /// <summary>The normalised text without the days: "08:05-22:00=3".</summary>
+    public string Hours => string.Create(CultureInfo.InvariantCulture, $"{Start / 60:00}:{Start % 60:00}-{End / 60:00}:{End % 60:00}={Mbps}");
+
+    /// <summary>The normalised text.</summary>
+    public string Text => WithDays(Hours, Days);
 
     /// <summary>True if <paramref name="t"/> falls within the window.</summary>
     public bool Contains(DateTime t)
@@ -63,36 +62,68 @@ public sealed record Schedule(int Start, int End, int Mbps, string Text, int Day
         return StartsOn(t);
     }
 
-    private bool StartsOn(DateTime day) => (Days & (1 << (int)day.DayOfWeek)) != 0;
+    /// <summary>Whether the window starts on that day.</summary>
+    public bool StartsOn(DateTime day) => (Days & (1 << (int)day.DayOfWeek)) != 0;
+}
 
-    // Starts and ends in order, from 8 days before to 8 days after: at least one on each side, even with a single day
-    private IEnumerable<DateTime> SwitchesAround(DateTime now)
+/// <summary>
+/// The limit time windows in place: one or several, no limit the rest of the time. Where two overlap the lower limit
+/// holds.
+/// </summary>
+public sealed class Schedule : IEquatable<Schedule>
+{
+    /// <summary>Most windows accepted: the installation has to fit in a Windows command line.</summary>
+    public const int MaxWindows = 7;
+
+    private Schedule(IReadOnlyList<LimitWindow> windows)
     {
-        for (var i = -8; i <= 8; i++)
-        {
-            var day = now.Date.AddDays(i);
-            if (!StartsOn(day)) continue;
-            yield return day.AddMinutes(Start);
-            yield return day.AddMinutes(Start < End ? End : End + 1440);
-        }
+        Windows = windows;
+        Text = string.Join("; ", windows.Select(w => w.Text));
     }
 
-    /// <summary>When the limit comes on or goes off next.</summary>
-    public DateTime NextSwitch(DateTime now) => SwitchesAround(now).First(t => t > now);
+    /// <summary>The windows, at least one.</summary>
+    public IReadOnlyList<LimitWindow> Windows { get; }
 
-    /// <summary>When the limit last came on or went off.</summary>
-    public DateTime LastSwitch(DateTime now) => SwitchesAround(now).Last(t => t <= now);
+    /// <summary>Normalised text, the form saved in settings.txt: "08:00-22:00=3 Mon,Tue; 00:00-24:00=10 Sat,Sun".</summary>
+    public string Text { get; }
+
+    /// <summary>Parses windows separated by ";", empty ones skipped. <c>null</c> when one is invalid, or with none or too many.</summary>
+    public static Schedule? Parse(string? spec)
+    {
+        var windows = (spec ?? "").Split(';').Where(p => !string.IsNullOrWhiteSpace(p)).Select(LimitWindow.Parse).ToList();
+        return windows.Count is 0 or > MaxWindows || windows.Contains(null) ? null : new Schedule(windows!);
+    }
+
+    /// <summary>Limit at <paramref name="t"/>, bits per second; 0 = none.</summary>
+    public long BitsAt(DateTime t) => Windows.Where(w => w.Contains(t)).Select(w => w.Mbps * 1_000_000L).DefaultIfEmpty(0).Min();
+
+    // When the limit changes, in order, from 8 days before to 8 days after: a week repeats, so one that has a change
+    // has it on each side. None when the same limit holds all the time.
+    private IEnumerable<DateTime> SwitchesAround(DateTime now) =>
+        Enumerable.Range(-8, 17).Select(i => now.Date.AddDays(i))
+            .SelectMany(day => Windows.Where(w => w.StartsOn(day))
+                .SelectMany(w => new[] { day.AddMinutes(w.Start), day.AddMinutes(w.Start < w.End ? w.End : w.End + 1440) }))
+            .Distinct().Order()
+            .Where(t => BitsAt(t) != BitsAt(t.AddMinutes(-1)));
+
+    /// <summary>When the limit changes next; <c>null</c> = never, the same one holds all the time.</summary>
+    public DateTime? NextSwitch(DateTime now) => SwitchesAround(now).Where(t => t > now).Select(t => (DateTime?)t).FirstOrDefault();
+
+    /// <summary>When the limit last changed; <c>null</c> = never.</summary>
+    public DateTime? LastSwitch(DateTime now) => SwitchesAround(now).Where(t => t <= now).Select(t => (DateTime?)t).LastOrDefault();
 
     /// <summary>Next switch, shown next to the menu: "22:00 -&gt; none", or its day when it is over 24 h away: "Mon -&gt; 3 Mbps".</summary>
     public string GetNext(DateTime now)
     {
-        var at = NextSwitch(now);
+        if (NextSwitch(now) is not { } at) return Label(BitsAt(now));
         var when = at - now > TimeSpan.FromDays(1) ? at.DayOfWeek.ToString()[..3] : at.ToString("HH':'mm", CultureInfo.InvariantCulture);
-        return string.Create(CultureInfo.InvariantCulture, $"{when} -> {(Contains(now) ? "none" : $"{Mbps} Mbps")}");
+        return when + " -> " + Label(BitsAt(at));
     }
 
+    private static string Label(long bits) => bits == 0 ? "none" : string.Create(CultureInfo.InvariantCulture, $"{bits / 1_000_000} Mbps");
+
     /// <summary>
-    /// Whether the policy in place (<paramref name="bits"/>, -1 = not read yet) is what the window wants now.
+    /// Whether the policy in place (<paramref name="bits"/>, -1 = not read yet) is what the windows want now.
     /// Near a switch (5 min either side) the task may not have run yet: not a fault. False when the window
     /// is saved but its effect does not follow, e.g. the SYSTEM task was deleted by hand (BAC466.46).
     /// </summary>
@@ -102,12 +133,17 @@ public sealed record Schedule(int Start, int End, int Mbps, string Text, int Day
         var minute = now.Date.AddMinutes(now.Hour * 60 + now.Minute);
         var near = TimeSpan.FromMinutes(5);
         if (minute - LastSwitch(minute) < near || NextSwitch(minute) - minute < near) return true;
-        var want = Contains(now) ? (double)Bits : 0;
-        return Math.Abs(bits - want) < 8;
+        return Math.Abs(bits - BitsAt(now)) < 8;
     }
 
-    /// <summary>Bits per second applied during the window.</summary>
-    public long Bits => Mbps * 1_000_000L;
+    /// <inheritdoc/>
+    public bool Equals(Schedule? other) => other is not null && Text == other.Text;
+
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) => Equals(obj as Schedule);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => Text.GetHashCode(StringComparison.Ordinal);
 }
 
 /// <summary>Command text for the SYSTEM scheduled task that maintains a time window.</summary>
@@ -118,23 +154,25 @@ public static class ScheduleCommands
     /// (StartWhenAvailable) or two missed switches still land on the right state. +30 s: a trigger that
     /// fires a fraction of a second early must not keep the old state until the next one. Set if the
     /// policy exists: no unlimited gap between a removal and a creation. The triggers are daily whatever the days of
-    /// the window: on the others this finds nothing to do. Same test as <see cref="Schedule.Contains"/>.
+    /// the window: on the others this finds nothing to do. Same test as <see cref="LimitWindow.Contains"/>.
     /// </summary>
     public static string GetCommand(Schedule s)
     {
-        var bits = s.Bits.ToString(CultureInfo.InvariantCulture);
         var q = BzConstants.QosName;
-        var days = string.Join(", ", Enumerable.Range(0, 7).Where(d => (s.Days & (1 << d)) != 0));
+        var windows = string.Join(", ", s.Windows.Select(w => string.Create(
+            CultureInfo.InvariantCulture,
+            $"@{{ Start = {w.Start}; End = {w.End}; Days = {string.Join(", ", Enumerable.Range(0, 7).Where(d => (w.Days & (1 << d)) != 0))}; Bits = {w.Mbps * 1_000_000L} }}")));
         return "function Test-InSchedule { param($s, [DateTime]$t) $m = $t.Hour * 60 + $t.Minute; " +
                "if ($s.Start -gt $s.End -and $m -lt $s.End) { $t = $t.AddDays(-1) } " +
                "elseif ($m -lt $s.Start -or ($s.Start -lt $s.End -and $m -ge $s.End)) { return $false } " +
                "return ($s.Days -contains [int]$t.DayOfWeek) }\r\n" +
-               "$d = (Get-Date).AddSeconds(30)\r\n" +
-               $"if (Test-InSchedule @{{ Start = {s.Start}; End = {s.End}; Days = {days} }} $d) {{\r\n" +
+               "$d = (Get-Date).AddSeconds(30)\r\n$bits = 0\r\n" +
+               $"foreach ($s in @({windows})) {{ if ((Test-InSchedule $s $d) -and ($bits -eq 0 -or $s.Bits -lt $bits)) {{ $bits = $s.Bits }} }}\r\n" +
+               "if ($bits -gt 0) {\r\n" +
                $"    if (Get-NetQosPolicy -Name '{q}' -ErrorAction SilentlyContinue) {{\r\n" +
-               $"        Set-NetQosPolicy -Name '{q}' -ThrottleRateActionBitsPerSecond {bits} -ErrorAction Stop }}\r\n" +
+               $"        Set-NetQosPolicy -Name '{q}' -ThrottleRateActionBitsPerSecond $bits -ErrorAction Stop }}\r\n" +
                $"    else {{ New-NetQosPolicy -Name '{q}' -AppPathNameMatchCondition '{BzConstants.QosAppName}' " +
-               $"-NetworkProfile All -ThrottleRateActionBitsPerSecond {bits} -ErrorAction Stop | Out-Null }} }}\r\n" +
+               $"-NetworkProfile All -ThrottleRateActionBitsPerSecond $bits -ErrorAction Stop | Out-Null }} }}\r\n" +
                $"elseif (Get-NetQosPolicy -Name '{q}' -ErrorAction SilentlyContinue) {{ Remove-NetQosPolicy -Name '{q}' -Confirm:$false -ErrorAction Stop }}";
     }
 
@@ -143,7 +181,7 @@ public static class ScheduleCommands
     /// can write to; powershell by its full path), then the wanted state right away. Triggers in LOCAL
     /// time: with the "Z" that New-ScheduledTaskTrigger writes, 22:00 would fire at 21:00 in standard time.
     /// </summary>
-    /// <param name="s">The window.</param>
+    /// <param name="s">The windows.</param>
     /// <param name="today">Today's date (its time of day is ignored).</param>
     /// <param name="psHome">PowerShell home folder (PowerShell's $PSHOME).</param>
     public static string GetSetup(Schedule s, DateTime today, string psHome = BzPaths.DefaultPsHome)
@@ -151,7 +189,7 @@ public static class ScheduleCommands
         var cmd = GetCommand(s);
         var enc = EncodedCommand.Encode(cmd);
         var day = today.Date;
-        var at = string.Join(", ", new[] { s.Start, s.End }
+        var at = string.Join(", ", s.Windows.SelectMany(w => new[] { w.Start, w.End % 1440 }).Distinct()
             .Select(m => "'" + day.AddMinutes(m).ToString("s", CultureInfo.InvariantCulture) + "'"));
         return "try {\r\n" +
                $"$t = {at} | ForEach-Object {{ $x = New-ScheduledTaskTrigger -Daily -At $_; $x.StartBoundary = $_; $x }}\r\n" +
