@@ -15,11 +15,18 @@ public static class RateCalculator
     {
         var cut = now.AddSeconds(-BzConstants.RateSec);
         var octets = 0.0;
+        var done = 0;
+        LogBlock? only = null;
         foreach (var p in points)
         {
-            if (p.Time >= cut) octets += p.Bytes;
+            if (p.Time < cut) continue;
+            octets += p.Bytes;
+            done++;
+            only = p;
         }
 
+        // One block alone that took longer than the window: its bytes over 2 minutes would be more than it ever sent at
+        if (done == 1 && only!.Bits > 0) return Math.Min(8 * octets / BzConstants.RateSec, only.Bits);
         if (octets > 0) return 8 * octets / BzConstants.RateSec;
         if (points.Count > 0 && IsSending(points[^1], now)) return points[^1].Bits;
         return 0.0;
