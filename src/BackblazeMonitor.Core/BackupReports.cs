@@ -353,6 +353,9 @@ public sealed class RemainingTracker
     /// <summary>Remaining files.</summary>
     public long? Files { get; private set; }
 
+    /// <summary>Write time of the report <see cref="Bytes"/> comes from.</summary>
+    public DateTime? StampUtc => Bytes is null ? null : _stamp;
+
     /// <param name="stampUtc">Write time of the report, or <c>null</c> when the file does not exist.</param>
     /// <param name="readText">Reads the report text (only called when the timestamp changed).</param>
     public RemainingRefresh Refresh(DateTime? stampUtc, Func<string?> readText)

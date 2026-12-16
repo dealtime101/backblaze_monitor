@@ -6,7 +6,7 @@ namespace BackblazeMonitor.Core;
 
 /// <summary>
 /// User preferences saved next to the program in settings.txt (UTF-8 without BOM, CR LF; plain keys are the same bytes as ASCII):
-/// <c>TopMost</c>, <c>Units</c>, <c>Period</c>, <c>StallAlertMin</c>, <c>Schedule</c>, and two optional keys typed by hand:
+/// <c>TopMost</c>, <c>Units</c>, <c>Period</c>, <c>StallAlertMin</c>, <c>CompleteAlertDays</c>, <c>Schedule</c>, and two optional keys typed by hand:
 /// <c>VacationHost</c>, <c>VacationKey</c>.
 /// The launch-at-sign-in state is deliberately not here: it is the Startup shortcut itself.
 /// </summary>
@@ -19,10 +19,11 @@ public sealed class Settings
     private static readonly Regex UnitsBytes = new(Start + "Units" + Eq + "bytes", Opt);
     private static readonly Regex PeriodRx = new(Start + "Period" + Eq + "([0-9]+)", Opt);
     private static readonly Regex StallRx = new(Start + "StallAlertMin" + Eq + "([0-9]+)", Opt);
+    private static readonly Regex CompleteRx = new(Start + "CompleteAlertDays" + Eq + "([0-9]+)", Opt);
     private static readonly Regex ScheduleRx = new(Start + "Schedule" + Eq + "([^\r\n]*)", Opt);
     private static readonly Regex TopMostRx = new(Start + "TopMost" + Eq + "True", Opt);
     private static readonly Regex VacHostRx = new(Start + "VacationHost" + Eq + "([^\r\n]*)", Opt);
-    private static readonly Regex KnownKey = new(Start + "(TopMost|Units|Period|StallAlertMin|Schedule|VacationHost|VacationKey)" + Eq, Opt);
+    private static readonly Regex KnownKey = new(Start + "(TopMost|Units|Period|StallAlertMin|CompleteAlertDays|Schedule|VacationHost|VacationKey)" + Eq, Opt);
     private static readonly Regex VacKeyRx = new(Start + "VacationKey" + Eq + "([^\r\n]*)", Opt);
 
     // Properties set since the load: the others still hold what was read, or the defaults if nothing could be read
@@ -50,6 +51,10 @@ public sealed class Settings
     public int StallAlertMin { get => _stallAlertMin; set => Change(ref _stallAlertMin, value); }
     private int _stallAlertMin = 120;
 
+    /// <summary>Days without a complete backup before the alert; 0 = never.</summary>
+    public int CompleteAlertDays { get => _completeAlertDays; set => Change(ref _completeAlertDays, value); }
+    private int _completeAlertDays = 7;
+
     /// <summary>Time window in place; <c>null</c> = none.</summary>
     public Schedule? Schedule { get => _schedule; set => Change(ref _schedule, value); }
     private Schedule? _schedule;
@@ -76,6 +81,8 @@ public sealed class Settings
         if (m.Success && int.TryParse(m.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var period) && period < Periods.Count) s.Period = period;
         m = StallRx.Match(cfg);
         if (m.Success && int.TryParse(m.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var stall)) s.StallAlertMin = stall;
+        m = CompleteRx.Match(cfg);
+        if (m.Success && int.TryParse(m.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var complete)) s.CompleteAlertDays = complete;
         m = ScheduleRx.Match(cfg);
         if (m.Success) s.Schedule = Schedule.Parse(m.Groups[1].Value);
         if (TopMostRx.IsMatch(cfg)) s.TopMost = true;
@@ -96,6 +103,7 @@ public sealed class Settings
             "Units=" + (ShowBits ? "bits" : "bytes"),
             "Period=" + Period.ToString(CultureInfo.InvariantCulture),
             "StallAlertMin=" + StallAlertMin.ToString(CultureInfo.InvariantCulture),
+            "CompleteAlertDays=" + CompleteAlertDays.ToString(CultureInfo.InvariantCulture),
             "Schedule=" + (Schedule?.Text ?? ""),
         };
         // Hand-edited, kept as found: written back only when present, so a plain file stays plain
@@ -149,6 +157,7 @@ public sealed class Settings
                 if (LoadFailed && !_changed.Contains(nameof(ShowBits))) _showBits = disk.ShowBits;
                 if (LoadFailed && !_changed.Contains(nameof(Period))) _period = disk.Period;
                 if (LoadFailed && !_changed.Contains(nameof(StallAlertMin))) _stallAlertMin = disk.StallAlertMin;
+                if (LoadFailed && !_changed.Contains(nameof(CompleteAlertDays))) _completeAlertDays = disk.CompleteAlertDays;
                 if (LoadFailed && !_changed.Contains(nameof(Schedule))) _schedule = disk.Schedule;
                 if (!_changed.Contains(nameof(VacationHost))) _vacationHost = disk.VacationHost;
                 if (!_changed.Contains(nameof(VacationKey))) _vacationKey = disk.VacationKey;

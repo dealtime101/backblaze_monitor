@@ -32,6 +32,7 @@ public static class Alerts
 {
     public const string StopTitle = "Backblaze stopped";
     public const string StallTitle = "Backblaze is not sending";
+    public const string CompleteTitle = "Backup not complete";
     public const string StopMessage = "The service stopped without going through the monitor: backups are suspended.";
 
     /// <summary>
@@ -74,6 +75,22 @@ public static class Alerts
             BzConstants.Invariant,
             "Nothing has been sent for {0} h {1:00} while {2:N0} {3} waiting.",
             (int)Math.Floor(min / 60.0), min % 60, files, files == 1 ? "file is" : "files are");
+    }
+
+    /// <summary>
+    /// Complete-backup alert: no report has said "nothing remaining" for <paramref name="limitDays"/> days, even if
+    /// files go out every day.
+    /// </summary>
+    /// <param name="limitDays">Threshold in days; 0 = never.</param>
+    public static string? GetCompleteAlert(CompleteBackup backup, int limitDays, DateTime nowUtc)
+    {
+        if (limitDays <= 0 || backup.SinceUtc is not { } since) return null;
+        var days = CompleteBackup.Days(since, nowUtc);
+        if (days < limitDays) return null;
+        return string.Format(
+            BzConstants.Invariant,
+            backup.Seen ? "The last complete backup was {0:N0} {1} ago." : "No complete backup in the {0:N0} {1} since the monitor began watching.",
+            days, days == 1 ? "day" : "days");
     }
 
     private static bool Eq(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
@@ -122,6 +139,20 @@ public sealed class AlertTracker
 
     /// <summary>Minutes without sending before the alert; 0 = never.</summary>
     public int StallMin { get; set; } = 120;
+
+    /// <summary>Days without a complete backup before the alert; 0 = never.</summary>
+    public int CompleteDays { get; set; } = 7;
+
+    private DateTime? _completeFor;
+
+    /// <summary>Complete-backup alert for this tick, or <c>null</c>. One alert per wait: the next complete backup opens another.</summary>
+    public string? CheckComplete(CompleteBackup backup, DateTime nowUtc)
+    {
+        var msg = Alerts.GetCompleteAlert(backup, CompleteDays, nowUtc);
+        if (msg is null || backup.SinceUtc == _completeFor) return null;
+        _completeFor = backup.SinceUtc;
+        return msg;
+    }
 
     /// <summary>
     /// The witness, unless it is older than the last time the service was seen running (then it is the leftover

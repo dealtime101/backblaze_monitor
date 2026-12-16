@@ -20,21 +20,22 @@ public class SettingsAndBzInfoTests
     [Fact]
     public void Serialized_lines_and_file_text()
     {
-        var s = new Settings { TopMost = true, ShowBits = false, Period = 2, StallAlertMin = 90, Schedule = Schedule.Parse("8:00-22:00=3") };
-        Assert.Equal(new[] { "TopMost=True", "Units=bytes", "Period=2", "StallAlertMin=90", "Schedule=08:00-22:00=3" }, s.ToLines());
-        Assert.Equal("TopMost=True\r\nUnits=bytes\r\nPeriod=2\r\nStallAlertMin=90\r\nSchedule=08:00-22:00=3\r\n", s.ToFileText());
-        Assert.Equal(new[] { "TopMost=False", "Units=bits", "Period=0", "StallAlertMin=120", "Schedule=" }, new Settings().ToLines());
+        var s = new Settings { TopMost = true, ShowBits = false, Period = 2, StallAlertMin = 90, CompleteAlertDays = 30, Schedule = Schedule.Parse("8:00-22:00=3") };
+        Assert.Equal(new[] { "TopMost=True", "Units=bytes", "Period=2", "StallAlertMin=90", "CompleteAlertDays=30", "Schedule=08:00-22:00=3" }, s.ToLines());
+        Assert.Equal("TopMost=True\r\nUnits=bytes\r\nPeriod=2\r\nStallAlertMin=90\r\nCompleteAlertDays=30\r\nSchedule=08:00-22:00=3\r\n", s.ToFileText());
+        Assert.Equal(new[] { "TopMost=False", "Units=bits", "Period=0", "StallAlertMin=120", "CompleteAlertDays=7", "Schedule=" }, new Settings().ToLines());
     }
 
     [Fact]
     public void Round_trip()
     {
-        var s = new Settings { TopMost = true, ShowBits = false, Period = 2, StallAlertMin = 0, Schedule = Schedule.Parse("22:00-06:00=5") };
+        var s = new Settings { TopMost = true, ShowBits = false, Period = 2, StallAlertMin = 0, CompleteAlertDays = 0, Schedule = Schedule.Parse("22:00-06:00=5") };
         var back = Settings.Parse(s.ToFileText());
         Assert.True(back.TopMost);
         Assert.False(back.ShowBits);
         Assert.Equal(2, back.Period);
         Assert.Equal(0, back.StallAlertMin);
+        Assert.Equal(0, back.CompleteAlertDays);
         Assert.Equal("22:00-06:00=5", back.Schedule!.Text);
         Assert.Equal(1320, back.Schedule.Start);
     }
@@ -82,7 +83,7 @@ public class SettingsAndBzInfoTests
             Assert.Equal(120, Settings.Load(path).StallAlertMin); // missing file
             var s = new Settings { TopMost = true, Period = 1, Schedule = Schedule.Parse("08:00-22:00=3") };
             Assert.True(s.Save(path));
-            Assert.Equal("TopMost=True\r\nUnits=bits\r\nPeriod=1\r\nStallAlertMin=120\r\nSchedule=08:00-22:00=3\r\n", File.ReadAllText(path));
+            Assert.Equal("TopMost=True\r\nUnits=bits\r\nPeriod=1\r\nStallAlertMin=120\r\nCompleteAlertDays=7\r\nSchedule=08:00-22:00=3\r\n", File.ReadAllText(path));
             var back = Settings.Load(path);
             Assert.True(back.TopMost);
             Assert.Equal(1, back.Period);

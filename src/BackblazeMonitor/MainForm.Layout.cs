@@ -3,7 +3,7 @@ using BackblazeMonitor.Core;
 
 namespace BackblazeMonitor;
 
-/// <summary>Controls of the tile: same layout and texts as the original (300 x 310 client area).</summary>
+/// <summary>Controls of the tile: same layout and texts as the original (300 x 326 client area: one line more).</summary>
 internal sealed partial class MainForm
 {
     private const string FilesButtonText = "Last files sent ";
@@ -25,6 +25,7 @@ internal sealed partial class MainForm
     private GraphPanel _graph = null!;
     private Label _lblNetStats = null!;
     private ActionLabel _lblRemain = null!;
+    private Label _lblComplete = null!;
     private ComboBox _cboLimit = null!;
     private Label _lblLimitMsg = null!;
     private LinkLabel _lblBzState = null!;
@@ -65,7 +66,7 @@ internal sealed partial class MainForm
     private Button MakeButton(string text, int x, int tabIndex) => new()
     {
         Text = text,
-        Location = new Point(x, 250),
+        Location = new Point(x, 266),
         Size = new Size(84, 30),
         Font = _style.Details,
         FlatStyle = FlatStyle.System,
@@ -79,7 +80,7 @@ internal sealed partial class MainForm
         AutoScaleDimensions = new SizeF(96f, 96f);
         AutoScaleMode = AutoScaleMode.Dpi;
         Text = AppInfo.Title;
-        ClientSize = new Size(300, 310);
+        ClientSize = new Size(300, 326);
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
@@ -145,11 +146,13 @@ internal sealed partial class MainForm
         _lblRemain = MakeActionLabel(_style.Small, UiStyle.Muted, new Point(14, 176), new Size(272, 16), "", "Remaining to upload, Enter for the progress per disk", 3);
         tipGeneral.SetToolTip(_lblRemain, "Click or Enter: progress per disk");
 
+        _lblComplete = MakeLabel(_style.Small, UiStyle.Muted, new Point(14, 192), new Size(272, 16));
+
         // Upload limit
-        var lblLimit = MakeLabel(_style.Details, UiStyle.DarkGray, new Point(14, 201), new Size(42, 18), "Limit");
+        var lblLimit = MakeLabel(_style.Details, UiStyle.DarkGray, new Point(14, 217), new Size(42, 18), "Limit");
         _cboLimit = new ComboBox
         {
-            Location = new Point(58, 198),
+            Location = new Point(58, 214),
             Size = new Size(138, 22),
             Font = _style.Details,
             DropDownStyle = ComboBoxStyle.DropDownList,
@@ -159,7 +162,7 @@ internal sealed partial class MainForm
             TabIndex = 4,
         };
         foreach (var c in _choices) _cboLimit.Items.Add(c.Text);
-        _lblLimitMsg = MakeLabel(_style.Small, UiStyle.Muted, new Point(202, 201), new Size(84, 18));
+        _lblLimitMsg = MakeLabel(_style.Small, UiStyle.Muted, new Point(202, 217), new Size(84, 18));
         _lblLimitMsg.TextAlign = ContentAlignment.MiddleRight;
         tipGeneral.SetToolTip(
             _cboLimit,
@@ -176,7 +179,7 @@ internal sealed partial class MainForm
         // Backblaze's own throttle; in manual mode the whole text is a link (click, or Tab then Enter)
         _lblBzState = new LinkLabel
         {
-            Location = new Point(14, 226),
+            Location = new Point(14, 242),
             Size = new Size(272, 18),
             Font = _style.Small,
             ForeColor = UiStyle.Muted,
@@ -198,7 +201,7 @@ internal sealed partial class MainForm
         _btnFiles = new Button
         {
             Text = FilesButtonText + ArrowDown,
-            Location = new Point(14, 286),
+            Location = new Point(14, 302),
             Size = new Size(272, 18),
             Font = _style.Small,
             ForeColor = UiStyle.Muted,
@@ -214,7 +217,7 @@ internal sealed partial class MainForm
         var scale = DeviceDpi / 96f;
         _lvFiles = new ListView
         {
-            Location = new Point(14, 306),
+            Location = new Point(14, 322),
             Size = new Size(272, 150),
             Font = _style.Small,
             View = View.Details,
@@ -234,7 +237,7 @@ internal sealed partial class MainForm
         Controls.AddRange(new Control[]
         {
             _dot, _lblStatus, _btnPin, _lblDetails, _lblUpdated, sep, _lblUpIcon, _lblSpeed, _lblNetTag, _graph,
-            _lblNetStats, _lblRemain, lblLimit, _cboLimit, _lblLimitMsg, _lblBzState, _btnStart, _btnStop,
+            _lblNetStats, _lblRemain, _lblComplete, lblLimit, _cboLimit, _lblLimitMsg, _lblBzState, _btnStart, _btnStop,
             _btnRestart, _btnFiles, _lvFiles,
         });
         ResumeLayout(false);

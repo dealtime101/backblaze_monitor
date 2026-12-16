@@ -17,6 +17,7 @@ internal sealed partial class MainForm : Form, ITrayHost
     private readonly RemainingTracker _remaining = new();
     private readonly BzInfoSync _bzSync = new();
     private readonly VolumeSampleStore _volumes = new(AppPaths.Volumes);
+    private readonly CompleteBackup _complete = new(AppPaths.Complete);
     private readonly AlertTracker _alerts = new();
     private readonly LimitMessageState _limitMsg = new();
     private readonly QosReadPacer _qosPacer = new();
@@ -58,6 +59,7 @@ internal sealed partial class MainForm : Form, ITrayHost
 
         // Preferences first (units, period, pin), handlers after: checking the pin must not save
         _alerts.StallMin = _settings.StallAlertMin;
+        _alerts.CompleteDays = _settings.CompleteAlertDays;
         _btnPin.Checked = _settings.TopMost;
         TopMost = _settings.TopMost;
         _graph.CurveFailed += ex => LogOnce("chart", ex);
@@ -402,6 +404,8 @@ internal sealed partial class MainForm : Form, ITrayHost
             if (r == RemainingRefresh.Updated) RecordVolumes();
         });
 
+        Step("complete backup", () => _complete.Note(_remaining.Bytes, _remaining.StampUtc, now.ToUniversalTime()));
+
         // A failed volumes.txt write is retried every pass, whatever the report does
         Step("volumes retry", _volumes.RetryPending);
 
@@ -466,6 +470,8 @@ internal sealed partial class MainForm : Form, ITrayHost
 
         var stall =_alerts.CheckStall(_monitor.LastSent, _remaining.Files, _bzSync.Info.Schedule, now);
         if (stall is not null) _tray.Balloon(Alerts.StallTitle, stall, ToolTipIcon.Warning);
+        var incomplete = _alerts.CheckComplete(_complete, now.ToUniversalTime());
+        if (incomplete is not null) _tray.Balloon(Alerts.CompleteTitle, incomplete, ToolTipIcon.Warning);
     }
 
     // ---------- Rendering ----------
@@ -535,6 +541,7 @@ internal sealed partial class MainForm : Form, ITrayHost
         _lblRemain.Text = Formatting.GetRemainingText(
             _remaining.Bytes, _remaining.Files, _monitor.Total / BzConstants.WindowSec, now);
         _lblRemain.AccessibleName = _lblRemain.Text;
+        _lblComplete.Text = _complete.GetText(now.ToUniversalTime());
     }
 
     private void RenderService(ServiceSnapshot? snap, bool failed, DateTime now, PauseWitness? rawWitness)

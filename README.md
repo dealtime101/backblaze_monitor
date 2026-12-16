@@ -9,9 +9,9 @@ A small Windows tile that watches the **Backblaze** backup service (`bzserv`): s
 - **Service status** (running, stopped, ...), with Start / Stop / Restart.
 - **Current upload rate**, all threads combined (sum of the bytes completed over 2 minutes), in Mbps or MB/s (click to switch).
 - **Graph** over 30 min, 24 h or 7 days (right-click), with a tooltip per time slice.
-- **Remaining files and bytes**, with an estimated finish time; **progress per disk** (click the "Remaining" line).
+- **Remaining files and bytes**, with an estimated finish time; **progress per disk** (click the "Remaining" line); **date of the last complete backup**.
 - **Upload limit** by step, or by **time window** (for example 3 Mbps from 8 am to 10 pm), applied through a Windows QoS policy.
-- **Alerts**: the service stopped without going through the tile, or nothing has been sent for a threshold while files are waiting.
+- **Alerts**: the service stopped without going through the tile, or nothing has been sent for a threshold while files are waiting, or no backup has been complete for 7 days (`CompleteAlertDays=` in `settings.txt`, 0 = never; read at launch).
 - Notification-area icon, list of the last files sent, start at sign-in.
 
 ## Requirements
@@ -47,7 +47,7 @@ Both are off unless you set them up; most people never need them.
 
 ## Files written
 
-Next to the exe: `settings.txt` (preferences), `historique.txt` (15-minute slices of the last 7 days), `volumes.txt` (per-disk progress), and `error.log` if something goes wrong. They are specific to each machine; delete them to start from scratch.
+Next to the exe: `settings.txt` (preferences), `historique.txt` (15-minute slices of the last 7 days), `volumes.txt` (per-disk progress), `complete.txt` (date of the last complete backup), and `error.log` if something goes wrong. They are specific to each machine; delete them to start from scratch.
 
 ## Build and test
 
