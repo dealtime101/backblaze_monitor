@@ -330,6 +330,9 @@ internal sealed partial class MainForm : Form, ITrayHost
                 _workerRunning = false;
             }
 
+            // A pass that outlived the wait of BeginExclusive says nothing now: the service state it read may be
+            // the action's own stop, before MarkAsked. The first tick after the action reads again
+            if (_acting) return;
             ApplyPass(pass);
         }
         catch (Exception ex)
