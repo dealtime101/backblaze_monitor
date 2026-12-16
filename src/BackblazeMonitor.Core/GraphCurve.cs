@@ -124,7 +124,11 @@ public static class GraphCurve
         // Points sorted by time: binary search for the first at or after t
         var t0 = now.AddSeconds(-BzConstants.WindowSec);
         var t = t0.AddSeconds(x / w * window);
-        int lo = 0, hi = pts.Count - 1;
+        // Blocks older than the window are not on the chart: the search starts at the first one that is
+        var first = 0;
+        while (first < pts.Count && pts[first].Time < t0) first++;
+        if (first == pts.Count) return null;
+        int lo = first, hi = pts.Count - 1;
         while (lo < hi)
         {
             var mid = (lo + hi) >> 1;
@@ -133,7 +137,7 @@ public static class GraphCurve
 
         var p = pts[lo];
         var idx = lo;
-        if (lo > 0 && (t - pts[lo - 1].Time) < (p.Time - t))
+        if (lo > first && (t - pts[lo - 1].Time) < (p.Time - t))
         {
             p = pts[lo - 1];
             idx = lo - 1;
