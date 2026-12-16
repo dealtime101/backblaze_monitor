@@ -16,7 +16,7 @@ public class VacationTests
 
     [Fact]
     public void Expired_hold() =>
-        Assert.Equal(new VacationState(false, "expired", false), Vacation.ParseState("hold: expire, purge au prochain tick (-) threads=20 -> restore 8"));
+        Assert.Equal(new VacationState(false, "expired", false) { Expired = true }, Vacation.ParseState("hold: expire, purge au prochain tick (-) threads=20 -> restore 8"));
 
     [Fact]
     public void Anything_else_is_unreadable_never_no_hold() =>
@@ -65,6 +65,7 @@ public class VacationTests
         Assert.True(Vacation.StopEnabled(null));
         Assert.True(Vacation.StopEnabled(new VacationState(true, "1h", false)));
         Assert.True(Vacation.StopEnabled(VacationState.Unreadable));
+        Assert.True(Vacation.StopEnabled(new VacationState(false, "any wording", false) { Expired = true }));
         Assert.True(Vacation.StopEnabled(VacationState.Unreachable));
         Assert.False(Vacation.StopEnabled(Vacation.ParseState("hold: AUCUN")));
         // expired but not purged yet: the raised threads are still applied, Stop forces the purge

@@ -67,7 +67,7 @@ public static class Vacation
         var m = Active.Match(output);
         // "hold: ACTIF ()" with nothing inside the brackets still says the mode is on
         if (m.Success) return new VacationState(true, m.Groups[1].Value.Length > 0 ? m.Groups[1].Value : "active", false);
-        if (Expired.IsMatch(output)) return new VacationState(false, "expired", false);
+        if (Expired.IsMatch(output)) return new VacationState(false, "expired", false) { Expired = true };
         if (None.IsMatch(output)) return new VacationState(false, "none", false);
         return VacationState.Unreadable;
     }
@@ -93,7 +93,7 @@ public static class Vacation
     /// since a hold may be in place, and so does "expired": the remote has not purged it yet (the threads are
     /// still raised until its next tick), and stopping forces the purge now.
     /// </summary>
-    public static bool StopEnabled(VacationState? state) => state is null || state.Active || state.Unknown || state.Text == "expired";
+    public static bool StopEnabled(VacationState? state) => state is null || state.Active || state.Unknown || state.Expired;
 
     /// <summary>Message after a pose or a stop.</summary>
     public static string ResultMessage(int hours, bool ok) =>
@@ -115,6 +115,9 @@ public static class Vacation
 /// <param name="Unknown">The state could not be read: a hold may be in place.</param>
 public sealed record VacationState(bool Active, string Text, bool Unknown)
 {
+    /// <summary>The hold has ended but the remote has not purged it yet. <see cref="Text"/> is display only.</summary>
+    public bool Expired { get; init; }
+
     public static readonly VacationState Unreadable = new(false, "unreadable", true);
 
     public static readonly VacationState Unreachable = new(false, "unreachable", true);
