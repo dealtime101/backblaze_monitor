@@ -168,6 +168,7 @@ public static class VolumeSamples
             }
 
             var pct = 100.0 * (v.Selected - v.Remaining) / v.Selected;
+            if (v.Remaining > 0) pct = Math.Min(pct, 99.9); // rounding must not say 100.0 while data is left
             var rate = GetRate(samples, v.Drive, sec);
             var rt = "—";
             var fin = "—";

@@ -143,6 +143,13 @@ public class VolumeTests
     private static string Squash(string s) => Regex.Replace(s, @"\s+", " ");
 
     [Fact]
+    public void Text_never_says_100_while_data_is_left()
+    {
+        var txt = Lines(new[] { new VolumeInfo("E", 4000 * G, G) }, Array.Empty<VolumeSample>());
+        Assert.StartsWith("E: 99.9 %", Squash(txt[1]));
+    }
+
+    [Fact]
     public void Text_header_and_rows()
     {
         var sm = new[] { Smp(Sec - 2 * 86400, "E", 650 * G), Smp(Sec, "E", 750 * G) };
