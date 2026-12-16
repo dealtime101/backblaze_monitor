@@ -795,7 +795,7 @@ internal sealed partial class MainForm : Form, ITrayHost
             return;
         }
 
-        var was = _settings.Schedule?.Text ?? ScheduleTexts.DefaultSpec;
+        var was = _settings.Schedule ?? Schedule.Parse(ScheduleTexts.DefaultSpec)!;
         var txt = ScheduleDialog.Prompt(
             Visible ? this : null, was, TopMost, typed => FinishEstimate.GetPreview(typed, _remaining.Bytes, _usualRate, DateTime.Now));
         var s = Schedule.Parse(txt);

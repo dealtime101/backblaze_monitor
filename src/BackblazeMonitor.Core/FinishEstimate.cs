@@ -3,6 +3,7 @@ namespace BackblazeMonitor.Core;
 /// <summary>Finish time of an upload that goes through several limit time windows.</summary>
 public static class FinishEstimate
 {
+    private const double WeekSeconds = 7 * 86400;
     private const double MaxSeconds = 100 * 365.25 * 86400; // Formatting.FormatEta says "> 100 yr" from here
 
     /// <summary>
@@ -20,9 +21,8 @@ public static class FinishEstimate
         {
             if (t < from || t >= current || b <= 0) continue;
             var start = new DateTime(t);
-            var minute = start.Hour * 60 + start.Minute;
             // Both ends: a quarter hour that straddles a switch is neither one nor the other
-            if (inPlace is not null && (inPlace.Contains(minute) || inPlace.Contains(minute + 14))) continue;
+            if (inPlace is not null && (inPlace.Contains(start) || inPlace.Contains(start.AddMinutes(14)))) continue;
             slots[t] = slots.GetValueOrDefault(t) + b;
         }
 
@@ -41,27 +41,28 @@ public static class FinishEstimate
     public static double GetSeconds(double bytes, Schedule window, double usual, double live, DateTime now)
     {
         // ponytail: wall-clock minutes, so the night of a clock change is an hour off; go through UTC if that ever matters
-        var minute = now.TimeOfDay.TotalMinutes;
-        var inside = window.Contains((int)minute);
-        var sinceSwitch = (minute - (inside ? window.Start : window.End) + 1440) % 1440;
-        var useLive = live > 0 && sinceSwitch * 60 >= BzConstants.WindowSec;
-        var left = ((inside ? window.End : window.Start) - minute + 1440) % 1440 * 60;
         var limited = Math.Min(usual, window.Bits / 8.0);
-        var windowSec = (window.End - window.Start + 1440) % 1440 * 60.0;
+        var useLive = live > 0 && (now - window.LastSwitch(now)).TotalSeconds >= BzConstants.WindowSec;
+        var limitedSec = System.Numerics.BitOperations.PopCount((uint)window.Days) * ((window.End - window.Start + 1440) % 1440) * 60.0;
+        var perWeek = limited * limitedSec + usual * (WeekSeconds - limitedSec);
 
         double sec = 0;
-        while (sec < MaxSeconds)
+        while (true)
         {
-            var rate = useLive ? live : inside ? limited : usual;
-            if (rate * left >= bytes) return sec + bytes / rate;
+            var next = window.NextSwitch(now);
+            var left = (next - now).TotalSeconds;
+            var rate = useLive ? live : window.Contains(now) ? limited : usual;
+            if (rate * left >= bytes) return Math.Min(sec + bytes / rate, MaxSeconds);
             bytes -= rate * left;
             sec += left;
+            now = next;
             useLive = false;
-            inside = !inside;
-            left = inside ? windowSec : 86400 - windowSec;
+            // Every week sends the same: whole weeks go at once, under one is left for the stretches
+            var weeks = Math.Floor(bytes / perWeek);
+            bytes -= weeks * perWeek;
+            sec += weeks * WeekSeconds;
+            if (sec >= MaxSeconds) return MaxSeconds;
         }
-
-        return MaxSeconds;
     }
 
     /// <summary>What the time window box says about the window being typed; empty when there is nothing to say.</summary>

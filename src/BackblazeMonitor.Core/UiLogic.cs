@@ -138,6 +138,7 @@ public static class ScheduleTexts
         "Format: START-END=Mbps, in local time.\r\n\r\n" +
         "08:00-22:00=3 : 3 Mbps from 8 am to 10 pm\r\n" +
         "22:00-06:00=5 : 5 Mbps at night (crosses midnight)\r\n\r\n" +
+        "Tick the days it starts on; no limit on the others.\r\n\r\n" +
         "A SYSTEM scheduled task does the switching: a single UAC prompt.";
 }
 
