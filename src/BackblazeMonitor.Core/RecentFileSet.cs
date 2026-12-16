@@ -63,5 +63,7 @@ public sealed class RecentFileSet
         Rows().Select(r => r.Path + "|" + r.Time.ToString("o", CultureInfo.InvariantCulture)));
 
     /// <summary>File name of a path: what follows the last backslash or slash (Windows accepts both).</summary>
-    public static string FileName(string path) => path.Substring(path.LastIndexOfAny(new[] { '\\', '/' }) + 1);
+    public static string FileName(string path) => path.Substring(path.AsSpan().LastIndexOfAny(Separators) + 1);
+
+    private static readonly System.Buffers.SearchValues<char> Separators = System.Buffers.SearchValues.Create("\\/");
 }
