@@ -132,7 +132,7 @@ public static class AgentCommands
 
     /// <summary>Arguments of the agent task's action: the command, encoded.</summary>
     public static string GetArguments(string agentFile, IEnumerable<long> allowedBits) =>
-        "-NoProfile -NonInteractive -EncodedCommand " + EncodedCommand.Encode(GetCommand(agentFile, allowedBits));
+        "-NoLogo -NoProfile -NonInteractive -EncodedCommand " + EncodedCommand.Encode(GetCommand(agentFile, allowedBits));
 
     /// <summary>
     /// Installation, run inside the elevation of an action: a queue (a run started while another is still going
@@ -150,7 +150,7 @@ public static class AgentCommands
         return "try {\r\n" +
                GetFolderSetup(agentFile, sid) +
                $"$a = New-ScheduledTaskAction -Execute '{EscapeSingleQuoted(psHome)}\\powershell.exe' -Argument '{GetArguments(agentFile, allowedBits)}'\r\n" +
-               "$o = New-ScheduledTaskSettingsSet -MultipleInstances Queue -ExecutionTimeLimit (New-TimeSpan -Minutes 5)\r\n" +
+               "$o = New-ScheduledTaskSettingsSet -MultipleInstances Queue -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 5)\r\n" +
                $"Register-ScheduledTask -TaskName '{t}' -Action $a -Settings $o -User 'SYSTEM' " +
                "-RunLevel Highest -Force -ErrorAction Stop | Out-Null\r\n" +
                "$c = New-Object -ComObject Schedule.Service; $c.Connect()\r\n" +

@@ -115,7 +115,7 @@ public class ScheduleAndCommandTests
         var setup = ScheduleCommands.GetSetup(Day, new DateTime(2026, 9, 25, 15, 42, 0));
         Assert.StartsWith("try {\r\n$t = '2026-09-25T08:00:00', '2026-09-25T22:00:00' | ForEach-Object { $x = New-ScheduledTaskTrigger -Daily -At $_; $x.StartBoundary = $_; $x }\r\n", setup);
         Assert.Contains("-User 'SYSTEM' -RunLevel Highest -Force -ErrorAction Stop | Out-Null\r\n", setup);
-        Assert.Contains("New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 5)", setup);
+        Assert.Contains("New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 5)", setup);
         Assert.Contains("Register-ScheduledTask -TaskName 'BackblazeMonitorSchedule' -Trigger $t -Action $a -Settings $o ", setup);
         Assert.Contains(@"-Execute 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'", setup);
         Assert.EndsWith("\r\nexit 0 } catch { exit 1 }", setup);
@@ -169,8 +169,8 @@ public class ScheduleAndCommandTests
     public void Agent_arguments_encode_the_command_and_identify_the_version()
     {
         var args = AgentCommands.GetArguments(@"C:\x\requete.txt", Bits);
-        Assert.StartsWith("-NoProfile -NonInteractive -EncodedCommand ", args);
-        var enc = args.Substring("-NoProfile -NonInteractive -EncodedCommand ".Length);
+        Assert.StartsWith("-NoLogo -NoProfile -NonInteractive -EncodedCommand ", args);
+        var enc = args.Substring("-NoLogo -NoProfile -NonInteractive -EncodedCommand ".Length);
         Assert.Equal(AgentCommands.GetCommand(@"C:\x\requete.txt", Bits), EncodedCommand.Decode(enc));
         Assert.True(AgentCommands.IsCurrent(args, @"C:\x\requete.txt", Bits));
         Assert.False(AgentCommands.IsCurrent(args, @"C:\moved\requete.txt", Bits));
@@ -188,8 +188,8 @@ public class ScheduleAndCommandTests
         Assert.Contains("SetSecurityDescriptorSddlForm('D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301df;;;" + sid + ")')\r\n", setup);
         Assert.Contains("Set-Acl -LiteralPath 'C:\\x' -AclObject $ac\r\n$a = New-ScheduledTaskAction", setup);
         foreach (var wide in new[] { ";;;WD)", ";;;BU)", ";;;AU)" }) Assert.DoesNotContain(wide, setup); // no Everyone, Users, Authenticated Users
-        Assert.Contains("$a = New-ScheduledTaskAction -Execute 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe' -Argument '-NoProfile -NonInteractive -EncodedCommand ", setup);
-        Assert.Contains("'\r\n$o = New-ScheduledTaskSettingsSet -MultipleInstances Queue -ExecutionTimeLimit (New-TimeSpan -Minutes 5)\r\n", setup);
+        Assert.Contains("$a = New-ScheduledTaskAction -Execute 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe' -Argument '-NoLogo -NoProfile -NonInteractive -EncodedCommand ", setup);
+        Assert.Contains("'\r\n$o = New-ScheduledTaskSettingsSet -MultipleInstances Queue -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 5)\r\n", setup);
         Assert.Contains("Register-ScheduledTask -TaskName 'BackblazeMonitorAgent' -Action $a -Settings $o -User 'SYSTEM' -RunLevel Highest -Force -ErrorAction Stop | Out-Null\r\n", setup);
         Assert.Contains("$c.GetFolder('\\').GetTask('BackblazeMonitorAgent').SetSecurityDescriptor('D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;GRGX;;;" + sid + ")', 0)\r\n", setup);
         // a failure is written to a file the tile reads, not swallowed; the action that follows still runs (no exit)
