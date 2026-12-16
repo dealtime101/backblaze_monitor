@@ -463,6 +463,7 @@ internal sealed partial class MainForm : Form, ITrayHost
         var sending = m.State == NetState.Ok;
 
         _lblSpeed.Text = Formatting.FormatRate(m.Rate, bits);
+        _lblSpeed.AccessibleName = "Upload rate: " + _lblSpeed.Text;
         _lblSpeed.ForeColor = sending ? UiStyle.Accent : UiStyle.IdleSpeed;
         _lblUpIcon.ForeColor = sending ? UiStyle.Accent : UiStyle.IdleIcon;
         _lblNetTag.Text = NetworkTexts.GetTag(m.State);
@@ -509,9 +510,12 @@ internal sealed partial class MainForm : Form, ITrayHost
         }
     }
 
-    private void RenderRemaining(DateTime now) =>
+    private void RenderRemaining(DateTime now)
+    {
         _lblRemain.Text = Formatting.GetRemainingText(
             _remaining.Bytes, _remaining.Files, _monitor.Total / BzConstants.WindowSec, now);
+        _lblRemain.AccessibleName = _lblRemain.Text;
+    }
 
     private void RenderService(ServiceSnapshot? snap, bool failed, DateTime now, PauseWitness? rawWitness)
     {

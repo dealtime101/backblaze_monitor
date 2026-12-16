@@ -55,7 +55,10 @@ internal sealed partial class MainForm
         Text = text,
         AutoSize = false,
         Cursor = Cursors.Hand,
+        // How to use it goes in the description; the name is redone with the value on each refresh, since an
+        // explicit name replaces the label's text for a screen reader (BAC597.49)
         AccessibleName = accessibleName,
+        AccessibleDescription = accessibleName,
         TabIndex = tabIndex,
     };
 
