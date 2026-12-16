@@ -101,14 +101,14 @@ public static class VolumeSamples
     /// <summary>
     /// Adds a sample of FINISHED bytes (selected minus remaining: what Backblaze has sent or attached to a
     /// copy already there) per disk. At most one sample per disk per hour; anything older than 8 days is
-    /// dropped.
+    /// dropped, and so is anything dated in the future (a clock that was ahead): it would block new samples until then.
     /// </summary>
     public static IReadOnlyList<VolumeSample> Add(IEnumerable<VolumeSample> samples, IEnumerable<VolumeInfo> vols, long nowSec)
     {
         var output = new List<VolumeSample>();
         foreach (var s in samples)
         {
-            if (s.T >= nowSec - BzConstants.VolKeepSec) output.Add(s);
+            if (s.T >= nowSec - BzConstants.VolKeepSec && s.T <= nowSec + 300) output.Add(s); // 5 min: ordinary clock correction
         }
 
         foreach (var v in vols)
@@ -136,7 +136,7 @@ public static class VolumeSamples
     public static double? GetRate(IEnumerable<VolumeSample> samples, string drive, long nowSec)
     {
         var s = samples
-            .Where(x => string.Equals(x.D, drive, StringComparison.OrdinalIgnoreCase) && x.T >= nowSec - BzConstants.VolRateSec)
+            .Where(x => string.Equals(x.D, drive, StringComparison.OrdinalIgnoreCase) && x.T >= nowSec - BzConstants.VolRateSec && x.T <= nowSec)
             .OrderBy(x => x.T)
             .ToList();
         if (s.Count < 2) return null;
