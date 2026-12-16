@@ -79,8 +79,8 @@ public static class LogParser
 
     /// <summary>
     /// Files named by a log chunk, from newest to oldest, each once (case-insensitive path), at most
-    /// <paramref name="max"/>. Read from the end and stopped at the max-th file: on the first pass the text
-    /// is the whole log (31.7 MB measured on one machine).
+    /// <paramref name="max"/>. Read from the end and stopped at the max-th file. The text is one chunk of at most 16 MB: on the first
+    /// pass over a larger log (31.7 MB measured on one machine) the newest files are known only once the last chunk is read.
     /// </summary>
     public static IReadOnlyList<RecentFile> GetRecentFiles(string text, int max)
     {
