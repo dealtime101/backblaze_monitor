@@ -22,26 +22,42 @@ public sealed class Settings
     private static readonly Regex VacHostRx = new(Start + "VacationHost=([^\r\n]*)", Opt);
     private static readonly Regex VacKeyRx = new(Start + "VacationKey=([^\r\n]*)", Opt);
 
+    // Properties set since the load: the others still hold what was read, or the defaults if nothing could be read
+    private readonly HashSet<string> _changed = new();
+
+    private void Change<T>(ref T field, T value, [System.Runtime.CompilerServices.CallerMemberName] string name = "")
+    {
+        field = value;
+        _changed.Add(name);
+    }
+
     /// <summary>Always on top (the pin).</summary>
-    public bool TopMost { get; set; }
+    public bool TopMost { get => _topMost; set => Change(ref _topMost, value); }
+    private bool _topMost;
 
     /// <summary>true = Mbps (megabits), false = MB/s (megabytes).</summary>
-    public bool ShowBits { get; set; } = true;
+    public bool ShowBits { get => _showBits; set => Change(ref _showBits, value); }
+    private bool _showBits = true;
 
     /// <summary>Chart period, index into <see cref="Periods.All"/>.</summary>
-    public int Period { get; set; }
+    public int Period { get => _period; set => Change(ref _period, value); }
+    private int _period;
 
     /// <summary>Minutes without sending before the alert; 0 = never.</summary>
-    public int StallAlertMin { get; set; } = 120;
+    public int StallAlertMin { get => _stallAlertMin; set => Change(ref _stallAlertMin, value); }
+    private int _stallAlertMin = 120;
 
     /// <summary>Time window in place; <c>null</c> = none.</summary>
-    public Schedule? Schedule { get; set; }
+    public Schedule? Schedule { get => _schedule; set => Change(ref _schedule, value); }
+    private Schedule? _schedule;
 
     /// <summary>Host of the optional vacation mode (ssh); empty = the feature is off. Edited by hand.</summary>
-    public string VacationHost { get; set; } = "";
+    public string VacationHost { get => _vacationHost; set => Change(ref _vacationHost, value); }
+    private string _vacationHost = "";
 
     /// <summary>Path of the ssh key of the vacation mode. Edited by hand.</summary>
-    public string VacationKey { get; set; } = "";
+    public string VacationKey { get => _vacationKey; set => Change(ref _vacationKey, value); }
+    private string _vacationKey = "";
 
     /// <summary>Whether the vacation mode is set up (both keys present and usable).</summary>
     public bool VacationEnabled => Vacation.IsConfigured(VacationHost, VacationKey);
@@ -64,6 +80,7 @@ public sealed class Settings
         if (m.Success) s.VacationHost = m.Groups[1].Value.Trim();
         m = VacKeyRx.Match(cfg);
         if (m.Success) s.VacationKey = m.Groups[1].Value.Trim();
+        s._changed.Clear();
         return s;
     }
 
@@ -120,8 +137,13 @@ public sealed class Settings
             try
             {
                 var disk = Parse(File.Exists(path) ? File.ReadAllText(path) : "");
-                if (VacationHost.Length == 0) VacationHost = disk.VacationHost;
-                if (VacationKey.Length == 0) VacationKey = disk.VacationKey;
+                if (!_changed.Contains(nameof(TopMost))) _topMost = disk.TopMost;
+                if (!_changed.Contains(nameof(ShowBits))) _showBits = disk.ShowBits;
+                if (!_changed.Contains(nameof(Period))) _period = disk.Period;
+                if (!_changed.Contains(nameof(StallAlertMin))) _stallAlertMin = disk.StallAlertMin;
+                if (!_changed.Contains(nameof(Schedule))) _schedule = disk.Schedule;
+                if (!_changed.Contains(nameof(VacationHost))) _vacationHost = disk.VacationHost;
+                if (!_changed.Contains(nameof(VacationKey))) _vacationKey = disk.VacationKey;
                 LoadFailed = false;
             }
             catch (Exception ex)

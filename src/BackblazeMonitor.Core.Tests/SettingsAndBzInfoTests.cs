@@ -150,6 +150,30 @@ public class SettingsAndBzInfoTests
         }
     }
 
+    [Fact]
+    public void After_a_failed_load_only_the_changed_settings_replace_the_saved_ones()
+    {
+        var dir = Directory.CreateTempSubdirectory("bbm-settings").FullName;
+        try
+        {
+            var path = Path.Combine(dir, "settings.txt");
+            File.WriteAllText(path, "TopMost=True\r\nUnits=bytes\r\nStallAlertMin=45\r\n");
+            Settings s;
+            using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) s = Settings.Load(path);
+            s.Period = 1;
+            Assert.True(s.Save(path));
+            var back = Settings.Load(path);
+            Assert.True(back.TopMost);
+            Assert.False(back.ShowBits);
+            Assert.Equal(45, back.StallAlertMin);
+            Assert.Equal(1, back.Period);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
     // ---------- bzinfo.xml ----------
     // BAC466.33: read in the middle of a rewrite (no closing tag): nothing moves, the stamp is not kept
     [Fact]
