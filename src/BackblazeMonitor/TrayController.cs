@@ -57,10 +57,11 @@ internal sealed class TrayIconFactory : IDisposable
 
     /// <summary>
     /// Re-reads the system's small icon size (it changes with the display scale). When it moved, the cached
-    /// icons are retired and the logo is taken again from <paramref name="logoSource"/> at the new size.
+    /// icons are retired and the logo is taken again at the new size from <paramref name="load"/>, called only
+    /// then and whose icon is disposed here (a bitmap copy is kept), or from <paramref name="fallback"/>.
     /// Returns whether the caller must fetch its icon again.
     /// </summary>
-    public bool Resize(Icon? logoSource)
+    public bool Resize(Func<Icon?> load, Icon? fallback)
     {
         var size = SystemInformation.SmallIconSize;
         if (size == _size) return false;
@@ -70,7 +71,8 @@ internal sealed class TrayIconFactory : IDisposable
         _retired.AddRange(_icons.Values);
         _icons.Clear();
         _logo?.Dispose();
-        _logo = ToBitmap(logoSource);
+        using var fresh = load();
+        _logo = ToBitmap(fresh ?? fallback);
         return true;
     }
 
@@ -265,7 +267,7 @@ internal sealed class TrayController : IDisposable
 
     private void RebuildIcons()
     {
-        if (_icons.Resize(AppIcon.Load(SystemInformation.SmallIconSize) ?? _fallbackLogo)) _tray.Icon = _icons.Get(_color);
+        if (_icons.Resize(() => AppIcon.Load(SystemInformation.SmallIconSize), _fallbackLogo)) _tray.Icon = _icons.Get(_color);
     }
 
     /// <summary>Menu enabled or not (it is off while a privileged action runs).</summary>
