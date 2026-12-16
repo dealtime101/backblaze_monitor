@@ -4,7 +4,8 @@ namespace BackblazeMonitor.Core;
 
 /// <summary>
 /// The latest files named by the logs: path to time (paths are compared case-insensitively, like Windows).
-/// Kept to at most <see cref="BzConstants.RecentMax"/> entries, the most recent ones.
+/// <see cref="Merge"/> and <see cref="Set"/> do not limit the size: the caller calls <see cref="Trim"/>, which keeps the
+/// <see cref="BzConstants.RecentMax"/> most recent entries.
 /// </summary>
 public sealed class RecentFileSet
 {
