@@ -51,11 +51,11 @@ internal static class AgentTaskClient
         return svc;
     }
 
-    private static dynamic GetTask(ComScope com)
+    private static dynamic GetTask(ComScope com, string name = BzConstants.AgentTask)
     {
         dynamic svc = Connect(com) ?? throw new InvalidOperationException("Task Scheduler unavailable");
         dynamic folder = com.Track(svc.GetFolder("\\"));
-        return com.Track(folder.GetTask(BzConstants.AgentTask));
+        return com.Track(folder.GetTask(name));
     }
 
     /// <summary>Arguments of the task's first action, or <c>null</c> when the task does not exist or cannot be read.</summary>
@@ -82,6 +82,25 @@ internal static class AgentTaskClient
         catch
         {
             return null;
+        }
+    }
+
+    /// <summary>State of a task in words, for the diagnostic. Never throws.</summary>
+    public static string Describe(string name)
+    {
+        try
+        {
+            using var com = new ComScope();
+            dynamic task = GetTask(com, name);
+            return Diagnostic.TaskText((int)task.State, (DateTime)task.LastRunTime, (int)task.LastTaskResult, DateTime.Now);
+        }
+        catch (FileNotFoundException)
+        {
+            return "not installed, or not visible to this account";
+        }
+        catch (Exception ex)
+        {
+            return $"not readable (0x{ex.HResult:X8})";
         }
     }
 
@@ -198,6 +217,14 @@ internal static class PrivilegedRunner
         {
             // Unreadable now: the next action tries again
         }
+    }
+
+    /// <summary>State of the agent task in words, for the diagnostic.</summary>
+    public static string DescribeAgent()
+    {
+        var installed = AgentTaskClient.GetArguments();
+        var text = AgentTaskClient.Describe(BzConstants.AgentTask);
+        return installed is null || AgentCommands.IsCurrent(installed, AppPaths.AgentFile, AgentBits()) ? text : text + ", from another version or folder";
     }
 
     private static IReadOnlyList<long> AgentBits() => QosChoices.AgentBits(QosChoices.All).ToList();

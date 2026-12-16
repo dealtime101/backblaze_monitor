@@ -77,6 +77,8 @@ dotnet publish src/BackblazeMonitor/BackblazeMonitor.csproj -c Release -o publis
 
 Questions or bugs: **<support@dealtimeworlds.com>**.
 
+Right-click the notification-area icon → *Copy diagnostic…* gathers what helps: versions, service, limit, scheduled tasks, age of the logs, settings and the end of `error.log`. Personal paths, the account and computer names, `VacationHost`, `VacationKey` and `AlertUrl` are hidden. The text is shown first and can be edited; nothing is sent until you paste it in a message.
+
 ## License
 
 [MIT](LICENSE).

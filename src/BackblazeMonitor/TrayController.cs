@@ -167,6 +167,9 @@ internal interface ITrayHost
 
     void TestAlertUrl();
 
+    /// <summary>Shows the diagnostic for the support, to check and copy.</summary>
+    void ShowDiagnostic();
+
     bool IsStartupEnabled();
 
     void ToggleStartup();
@@ -244,7 +247,9 @@ internal sealed class TrayController : IDisposable
             items.Add(test);
         }
 
-        items.AddRange(new ToolStripItem[] { _logon, quit });
+        var diagnostic = new ToolStripMenuItem("Copy diagnostic…");
+        diagnostic.Click += (_, _) => Safe(host.ShowDiagnostic);
+        items.AddRange(new ToolStripItem[] { diagnostic, _logon, quit });
         _menu.Items.AddRange(items.ToArray());
 
         show.Click += (_, _) => Safe(host.ShowTile);

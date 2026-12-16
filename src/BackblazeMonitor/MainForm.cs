@@ -37,6 +37,7 @@ internal sealed partial class MainForm : Form, ITrayHost
     private bool _acting;        // a privileged action or bzcli is running
     private bool _syncing;       // programmatic update of the limit menu
     private bool _qosReading;
+    private bool _diagnosing;    // the diagnostic is being gathered or shown
     private double _qosBits = -1; // policy rate read last, -1 = not read yet
     private VacationState? _vac;  // last known state of the optional vacation mode
     private int _vacLeft = 1;     // ticks before the next state read
@@ -139,11 +140,106 @@ internal sealed partial class MainForm : Form, ITrayHost
                 SharedFile.ReadText(BzPaths.InfoPath)));
             if (IsDisposed) return;
             var text = VolumeSamples.GetText(vols, _volumes.Samples, DateTime.Now, _diskAlerts);
-            VolumeProgressDialog.Show(Visible ? this : null, text, TopMost, _style.Mono);
+            TextDialog.Show(Visible ? this : null, "Progress per disk", text, TopMost, _style.Mono);
         }
         catch (Exception ex)
         {
             LogOnce("progress per disk", ex);
+        }
+    }
+
+    void ITrayHost.ShowDiagnostic() => _ = ShowDiagnosticAsync();
+
+    private async Task ShowDiagnosticAsync()
+    {
+        if (_diagnosing) return;
+        _diagnosing = true;
+        try
+        {
+            // The slow reads (service, tasks, policy, files) are off the UI thread
+            var (versions, service, tasks, errors) = await Task.Run(() =>
+            {
+                var v = new[]
+                {
+                    AppInfo.Title,
+                    "Windows " + Environment.OSVersion.Version,
+                    ".NET " + Environment.Version,
+                    "Backblaze " + BackblazeVersion(),
+                };
+                var t = new[] { "Agent: " + PrivilegedRunner.DescribeAgent(), "Time windows: " + AgentTaskClient.Describe(BzConstants.ScheduleTask) };
+                return (v, DescribeService(), t, Diagnostic.Tail(File.Exists(AppPaths.ErrorLog) ? SharedFile.ReadText(AppPaths.ErrorLog) : null));
+            });
+            while (_workerRunning) await Task.Delay(30); // the monitor collections are the worker's until then
+            if (IsDisposed) return;
+
+            var now = DateTime.Now;
+            var newest = _monitor.Logs.Values.Max(e => e.Stamp);
+            var schedule = _settings.Schedule;
+            var text = Diagnostic.Build(
+                versions,
+                new (string, IEnumerable<string>)[]
+                {
+                    ("Service", new[] { service, _bzSync.Info.StateText, "Backblaze schedule: " + (_bzSync.Info.Schedule.Length > 0 ? _bzSync.Info.Schedule : "unknown") }),
+                    ("Limit", new[]
+                    {
+                        "In place: " + (_qosBits < 0 ? "not read" : _qosBits == 0 ? "none" : QosChoices.LabelFor(_qosBits)),
+                        "Time windows: " + (schedule is null ? "none" : schedule.Text + (schedule.IsApplied(now, _qosBits) ? "" : " (NOT applied)")),
+                    }),
+                    ("Scheduled tasks", tasks),
+                    ("Logs", new[]
+                    {
+                        $"Logs read: {_monitor.Logs.Count}, the newest written {Diagnostic.Age(newest?.ToLocalTime(), now)}",
+                        "Last file sent: " + Diagnostic.Age(_monitor.LastSent, now),
+                        "Network: " + _monitor.State,
+                        Formatting.GetRemainingText(_remaining.Bytes, _remaining.Files, 0, now) + ", report written " + Diagnostic.Age(_remaining.StampUtc?.ToLocalTime(), now),
+                        _complete.GetText(now.ToUniversalTime()),
+                    }),
+                    ("settings.txt", Diagnostic.SettingsLines(_settings)),
+                    ("error.log", new[] { errors }),
+                },
+                Diagnostic.Secrets(_settings).Concat(new[]
+                {
+                    (AppPaths.Dir.TrimEnd('\\'), "<tile folder>"),
+                    (Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "<user folder>"),
+                    (Environment.UserName, "<user>"),
+                    (Environment.MachineName, "<computer>"),
+                }));
+            TextDialog.Show(
+                Visible ? this : null, "Diagnostic", text, TopMost, _style.Mono,
+                "Nothing is sent. Check the text, delete what you like, then copy it into your message.");
+        }
+        catch (Exception ex)
+        {
+            LogOnce("diagnostic", ex);
+        }
+        finally
+        {
+            _diagnosing = false;
+        }
+    }
+
+    private static string DescribeService()
+    {
+        try
+        {
+            var s = ServiceMonitor.Query(BzConstants.ServiceName);
+            return s.Exists ? $"{BzConstants.ServiceName}: {s.Status}, start type {s.StartType}" : BzConstants.ServiceName + ": not found";
+        }
+        catch (Exception ex)
+        {
+            return $"{BzConstants.ServiceName}: not readable ({ex.GetType().Name})";
+        }
+    }
+
+    private static string BackblazeVersion()
+    {
+        try
+        {
+            return FileVersionInfo.GetVersionInfo(AppPaths.BzCli).FileVersion ?? "version unknown";
+        }
+        catch
+        {
+            return "version unknown (bzcli.exe not found)";
         }
     }
 

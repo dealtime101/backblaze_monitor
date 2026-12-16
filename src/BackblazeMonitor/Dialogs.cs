@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using BackblazeMonitor.Core;
 
 namespace BackblazeMonitor;
@@ -208,17 +209,18 @@ internal static class StartChoiceDialog
     }
 }
 
-/// <summary>The "Progress per disk" window: a read-only monospaced text.</summary>
-internal static class VolumeProgressDialog
+/// <summary>A window with a monospaced text: read-only, or to be checked, cut down and copied.</summary>
+internal static class TextDialog
 {
     /// <summary>Shows the text in a modal window.</summary>
-    public static void Show(IWin32Window? owner, string text, bool topMost, Font mono)
+    /// <param name="copyHint">What to say next to a Copy button, which takes the text as edited; <c>null</c> = no button, read-only.</param>
+    public static void Show(IWin32Window? owner, string title, string text, bool topMost, Font mono, string? copyHint = null)
     {
         using var f = new Form
         {
-            Text = "Progress per disk",
+            Text = title,
             StartPosition = owner is null ? FormStartPosition.CenterScreen : FormStartPosition.CenterParent,
-            ClientSize = new Size(560, 250),
+            ClientSize = copyHint is null ? new Size(560, 250) : new Size(720, 480),
             TopMost = topMost,
             ShowInTaskbar = false,
             MinimizeBox = false,
@@ -228,7 +230,7 @@ internal static class VolumeProgressDialog
         var t = new TextBox
         {
             Multiline = true,
-            ReadOnly = true,
+            ReadOnly = copyHint is null,
             // The table is monospaced and aligned by spaces: no wrapping, and bars to reach what does not fit
             WordWrap = false,
             ScrollBars = ScrollBars.Both,
@@ -236,10 +238,31 @@ internal static class VolumeProgressDialog
             BorderStyle = BorderStyle.None,
             Font = mono,
             Text = text,
-            AccessibleName = "Progress per disk",
+            AccessibleName = title,
             BackColor = SystemColors.Window,
         };
-        f.Controls.Add(t);
+        f.Controls.Add(t); // first, so that it fills what the bar leaves
+        if (copyHint is not null)
+        {
+            var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(6), WrapContents = false };
+            var copy = new Button { Text = "Copy", AutoSize = true };
+            var hint = new Label { Text = copyHint, AutoSize = true, Anchor = AnchorStyles.Left };
+            copy.Click += (_, _) =>
+            {
+                try
+                {
+                    if (t.TextLength > 0) Clipboard.SetText(t.Text);
+                    hint.Text = "Copied.";
+                }
+                catch (ExternalException)
+                {
+                    hint.Text = "Another program holds the clipboard: try again.";
+                }
+            };
+            bar.Controls.AddRange(new Control[] { copy, hint });
+            f.Controls.Add(bar);
+        }
+
         f.KeyPreview = true;
         f.KeyDown += (_, e) =>
         {
