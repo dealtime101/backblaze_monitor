@@ -115,6 +115,7 @@ internal static class StartChoiceDialog
             TopMost = topMost,
             ClientSize = new Size(430, 170),
         };
+        f.SuspendLayout(); // otherwise AutoScale runs now, before there is any control to scale
         f.AutoScaleDimensions = new SizeF(96f, 96f);
         f.AutoScaleMode = AutoScaleMode.Dpi;
         f.Font = SystemFonts.MessageBoxFont ?? f.Font;
@@ -142,6 +143,8 @@ internal static class StartChoiceDialog
         };
         cancel.Click += (_, _) => f.Close();
         f.Controls.AddRange(new Control[] { label, icon, start, vacation, cancel });
+        f.ResumeLayout(false);
+        f.PerformLayout();
         f.AcceptButton = start;
         f.CancelButton = cancel;
         if (owner is null) f.ShowDialog();
