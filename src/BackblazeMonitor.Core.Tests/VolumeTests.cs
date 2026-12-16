@@ -33,12 +33,12 @@ public class VolumeTests
     public void Disks_remaining_missing_means_disk_dropped_never_zero()
     {
         var rem = Regex.Replace(Rem, @"<bzvolume bzVolumeGuid=""\{11111111[^>]*>", "");
-        Assert.Single(BackupReports.ReadVolumes(Tot, rem, Info));
+        Assert.Equal(new VolumeInfo("F", 4000, 0), Assert.Single(BackupReports.ReadVolumes(Tot, rem, Info)));
     }
 
     [Fact]
     public void Disks_unreadable_number_means_disk_dropped() =>
-        Assert.Single(BackupReports.ReadVolumes(Tot.Replace("numbytes=\"1000\"", "numbytes=\"12x\""), Rem, Info));
+        Assert.Equal(new VolumeInfo("F", 4000, 0), Assert.Single(BackupReports.ReadVolumes(Tot.Replace("numbytes=\"1000\"", "numbytes=\"12x\""), Rem, Info)));
 
     [Fact]
     public void Disks_missing_report_means_no_disk() => Assert.Empty(BackupReports.ReadVolumes(null, null, null));
