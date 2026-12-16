@@ -93,7 +93,8 @@ public class VacationTests
     }
 
     // BAC466.15: the cut at TrayTextMax characters must not eat the vacation line for the REAL texts (states x rates up to
-    // 999.9 Mbps x durations up to 335h59m); a new, longer state will turn this guard red
+    // 999.9 Mbps x durations up to 335h59m). The states are listed by hand: one that is not here, however long, is
+    // covered by the last entry, since a status too long for the room is what gets shortened
     [Fact]
     public void Tray_cut_never_eats_the_vacation_line_for_real_texts()
     {
@@ -101,6 +102,7 @@ public class VacationTests
         {
             "Stopped", "Running", "Starting...", "Stopping...", "Pausing...", "Resuming...", "Paused",
             ServiceText.PausedByWitness, "Service not found", "Status unavailable", "Loading...",
+            new string('s', 300),
         };
         var rates = new[] { "0 kbps", "999 kbps", "999.9 Mbps", "125.0 MB/s", "0 KB/s" };
         var notWhole = from st in states
@@ -109,6 +111,8 @@ public class VacationTests
                        where !Formatting.GetTrayText(st, sp, v).EndsWith("Vacation: " + v, StringComparison.Ordinal)
                        select $"{st}|{sp}|{v}";
         Assert.Empty(notWhole);
+        // and none of the listed states is shortened with the longest rate and duration
+        Assert.All(states[..^1], st => Assert.StartsWith($"Backblaze: {st}\n", Formatting.GetTrayText(st, "999.9 Mbps", "335h59m")));
     }
 
     // ---------- What goes to ssh ----------
