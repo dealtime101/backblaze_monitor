@@ -72,7 +72,7 @@ public sealed class LogMonitor
     /// <summary>Current rate in bits/s (after <see cref="Refresh"/>).</summary>
     public double Rate { get; private set; }
 
-    /// <summary>Highest block rate within the window, bits/s.</summary>
+    /// <summary>Highest total rate (sum of the blocks in flight) within the window, bits/s, never below <see cref="Rate"/>.</summary>
     public double Peak { get; private set; }
 
     /// <summary>Bytes transmitted within the window.</summary>
