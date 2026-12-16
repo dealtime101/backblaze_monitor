@@ -354,13 +354,20 @@ internal sealed partial class MainForm : Form, ITrayHost
     {
         // Disk and process errors repeat every tick: one line per place and exception type (the message often carries
         // a path or a value, which would use any quota up), and the set starts over every hour so a later outage still shows.
-        if (DateTime.UtcNow - _loggedErrorsSince > TimeSpan.FromHours(1))
+        // Called from the UI thread and from the worker: the set is guarded, the write stays outside the lock
+        bool first;
+        lock (_loggedErrors)
         {
-            _loggedErrors.Clear();
-            _loggedErrorsSince = DateTime.UtcNow;
+            if (DateTime.UtcNow - _loggedErrorsSince > TimeSpan.FromHours(1))
+            {
+                _loggedErrors.Clear();
+                _loggedErrorsSince = DateTime.UtcNow;
+            }
+
+            first = _loggedErrors.Add(where + "|" + ex.GetType().Name);
         }
 
-        if (_loggedErrors.Add(where + "|" + ex.GetType().Name)) ErrorLog.Write(where, ex);
+        if (first) ErrorLog.Write(where, ex);
     }
 
     private static DateTime? StampUtc(string path)
