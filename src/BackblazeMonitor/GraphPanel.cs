@@ -126,15 +126,48 @@ internal sealed class GraphPanel : Control
 
     /// <summary>Window points (period 0).</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public IReadOnlyList<LogBlock> Points { get; set; } = Array.Empty<LogBlock>();
+    public IReadOnlyList<LogBlock> Points
+    {
+        get => _points;
+        set
+        {
+            _points = value;
+            _curve = null;
+        }
+    }
+
+    private IReadOnlyList<LogBlock> _points = Array.Empty<LogBlock>();
+    private HistoryResult? _history;
+    private int _period;
+
+    // The computed curve and its filled polygon, kept between two data pushes: a hover or focus repaint only draws.
+    // Setting Points, History or Period (each refresh of the owner) or a new size computes them again
+    private (PointF[] Line, PointF[] Fill, bool Failed)? _curve;
+    private Size _curveSize;
 
     /// <summary>History of the period (period &gt; 0).</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public HistoryResult? History { get; set; }
+    public HistoryResult? History
+    {
+        get => _history;
+        set
+        {
+            _history = value;
+            _curve = null;
+        }
+    }
 
     /// <summary>Index into <see cref="Periods.All"/>.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public int Period { get; set; }
+    public int Period
+    {
+        get => _period;
+        set
+        {
+            _period = value;
+            _curve = null;
+        }
+    }
 
     /// <summary>Transmission state (selects the "log not found" message).</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -155,29 +188,15 @@ internal sealed class GraphPanel : Control
         var h = ClientSize.Height;
         g.FillRectangle(_back, 0, 0, w, h);
 
-        var seq = new List<GraphPoint>();
-        var failed = false;
-        try
+        if (_curve is null || _curveSize != ClientSize)
         {
-            if (Period > 0) seq = GraphCurve.GetHistory(History, w, h);
-            else if (Points.Count >= 1) seq = GraphCurve.Get(Points, DateTime.Now, w, h);
-        }
-        catch (Exception ex)
-        {
-            // Not "nothing sent": the curve could not be computed. The owner logs it (once per distinct error)
-            seq.Clear();
-            failed = true;
-            CurveFailed?.Invoke(ex);
+            _curve = ComputeCurve(w, h);
+            _curveSize = ClientSize;
         }
 
-        if (seq.Count >= 2)
+        var (arr, poly, failed) = _curve.Value;
+        if (arr.Length >= 2)
         {
-            var arr = new PointF[seq.Count];
-            for (var i = 0; i < arr.Length; i++) arr[i] = new PointF(seq[i].X, seq[i].Y);
-            var poly = new PointF[arr.Length + 2];
-            Array.Copy(arr, poly, arr.Length);
-            poly[arr.Length] = new PointF(arr[^1].X, h);
-            poly[arr.Length + 1] = new PointF(arr[0].X, h);
             g.FillPolygon(_fill, poly);
             g.DrawLines(_line, arr);
             if (Hover is { } hv) g.DrawLine(_marker, (float)hv.X, 0f, (float)hv.X, h);
@@ -192,6 +211,31 @@ internal sealed class GraphPanel : Control
 
         g.DrawRectangle(_border, 0, 0, w - 1, h - 1);
         if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(g, ClientRectangle);
+    }
+
+    private (PointF[], PointF[], bool) ComputeCurve(int w, int h)
+    {
+        var seq = new List<GraphPoint>();
+        try
+        {
+            if (Period > 0) seq = GraphCurve.GetHistory(History, w, h);
+            else if (Points.Count >= 1) seq = GraphCurve.Get(Points, DateTime.Now, w, h);
+        }
+        catch (Exception ex)
+        {
+            // Not "nothing sent": the curve could not be computed. The owner logs it (once per distinct error)
+            CurveFailed?.Invoke(ex);
+            return (Array.Empty<PointF>(), Array.Empty<PointF>(), true);
+        }
+
+        if (seq.Count < 2) return (Array.Empty<PointF>(), Array.Empty<PointF>(), false);
+        var arr = new PointF[seq.Count];
+        for (var i = 0; i < arr.Length; i++) arr[i] = new PointF(seq[i].X, seq[i].Y);
+        var poly = new PointF[arr.Length + 2];
+        Array.Copy(arr, poly, arr.Length);
+        poly[arr.Length] = new PointF(arr[^1].X, h);
+        poly[arr.Length + 1] = new PointF(arr[0].X, h);
+        return (arr, poly, false);
     }
 
     protected override void Dispose(bool disposing)
