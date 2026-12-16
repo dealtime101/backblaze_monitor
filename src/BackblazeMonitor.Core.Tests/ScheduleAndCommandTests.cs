@@ -103,7 +103,7 @@ public class ScheduleAndCommandTests
         Assert.Contains("if (Test-InSchedule @{ Start = 480; End = 1320 } ($d.Hour * 60 + $d.Minute)) {\r\n", c);
         Assert.Contains("Set-NetQosPolicy -Name 'BackblazeMonitorThrottle' -ThrottleRateActionBitsPerSecond 3000000 -ErrorAction Stop }\r\n", c);
         Assert.Contains("New-NetQosPolicy -Name 'BackblazeMonitorThrottle' -AppPathNameMatchCondition 'bztransmit.exe' -NetworkProfile All -ThrottleRateActionBitsPerSecond 3000000 -ErrorAction Stop | Out-Null } }\r\n", c);
-        Assert.EndsWith("else { Remove-NetQosPolicy -Name 'BackblazeMonitorThrottle' -Confirm:$false -ErrorAction SilentlyContinue }", c);
+        Assert.EndsWith("elseif (Get-NetQosPolicy -Name 'BackblazeMonitorThrottle' -ErrorAction SilentlyContinue) { Remove-NetQosPolicy -Name 'BackblazeMonitorThrottle' -Confirm:$false -ErrorAction Stop }", c);
         Assert.StartsWith("function Test-InSchedule { param($s, [int]$m) ", c);
         Assert.Contains("@{ Start = 1320; End = 360 }", ScheduleCommands.GetCommand(Night));
         Assert.Contains("5000000", ScheduleCommands.GetCommand(Night));

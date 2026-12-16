@@ -106,7 +106,7 @@ public static class ScheduleCommands
                $"        Set-NetQosPolicy -Name '{q}' -ThrottleRateActionBitsPerSecond {bits} -ErrorAction Stop }}\r\n" +
                $"    else {{ New-NetQosPolicy -Name '{q}' -AppPathNameMatchCondition '{BzConstants.QosAppName}' " +
                $"-NetworkProfile All -ThrottleRateActionBitsPerSecond {bits} -ErrorAction Stop | Out-Null }} }}\r\n" +
-               $"else {{ Remove-NetQosPolicy -Name '{q}' -Confirm:$false -ErrorAction SilentlyContinue }}";
+               $"elseif (Get-NetQosPolicy -Name '{q}' -ErrorAction SilentlyContinue) {{ Remove-NetQosPolicy -Name '{q}' -Confirm:$false -ErrorAction Stop }}";
     }
 
     /// <summary>
