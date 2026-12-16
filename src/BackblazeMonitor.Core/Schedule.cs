@@ -184,7 +184,8 @@ public static class ScheduleCommands
     /// <param name="s">The windows.</param>
     /// <param name="today">Today's date (its time of day is ignored).</param>
     /// <param name="psHome">PowerShell home folder (PowerShell's $PSHOME).</param>
-    public static string GetSetup(Schedule s, DateTime today, string psHome = BzPaths.DefaultPsHome)
+    /// <param name="sid">SID of the tile's user, who may then read the task's state (a SYSTEM task is hidden from others); empty = not given.</param>
+    public static string GetSetup(Schedule s, DateTime today, string psHome = BzPaths.DefaultPsHome, string sid = "")
     {
         var cmd = GetCommand(s);
         var enc = EncodedCommand.Encode(cmd);
@@ -197,6 +198,11 @@ public static class ScheduleCommands
                "$o = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 5)\r\n" +
                $"Register-ScheduledTask -TaskName '{BzConstants.ScheduleTask}' -Trigger $t -Action $a -Settings $o " +
                "-User 'SYSTEM' -RunLevel Highest -Force -ErrorAction Stop | Out-Null\r\n" +
+               // Read only, for the diagnostic; the windows work without it, so a failure here is not one of theirs
+               (AgentCommands.IsSid(sid)
+                   ? "try { $c = New-Object -ComObject Schedule.Service; $c.Connect(); " +
+                     $"$c.GetFolder('\\').GetTask('{BzConstants.ScheduleTask}').SetSecurityDescriptor('D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;GR;;;{sid})', 0) }} catch {{ }}\r\n"
+                   : "") +
                $"{cmd}\r\nexit 0 }} catch {{ exit 1 }}";
     }
 }

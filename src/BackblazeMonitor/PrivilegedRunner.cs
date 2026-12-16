@@ -86,7 +86,8 @@ internal static class AgentTaskClient
     }
 
     /// <summary>State of a task in words, for the diagnostic. Never throws.</summary>
-    public static string Describe(string name)
+    /// <param name="hidden">What to say when there is no such task, or it is hidden from this account: the scheduler does not tell which.</param>
+    public static string Describe(string name, string hidden = "not installed")
     {
         try
         {
@@ -94,9 +95,9 @@ internal static class AgentTaskClient
             dynamic task = GetTask(com, name);
             return Diagnostic.TaskText((int)task.State, (DateTime)task.LastRunTime, (int)task.LastTaskResult, DateTime.Now);
         }
-        catch (FileNotFoundException)
+        catch (Exception ex) when (ex is FileNotFoundException or UnauthorizedAccessException)
         {
-            return "not installed, or not visible to this account";
+            return hidden;
         }
         catch (Exception ex)
         {
@@ -229,20 +230,20 @@ internal static class PrivilegedRunner
 
     private static IReadOnlyList<long> AgentBits() => QosChoices.AgentBits(QosChoices.All).ToList();
 
-    private static string GetAgentSetup()
+    /// <summary>SID of the tile's user, empty when unknown.</summary>
+    public static string UserSid()
     {
-        string sid;
         try
         {
-            sid = WindowsIdentity.GetCurrent().User?.Value ?? "";
+            return WindowsIdentity.GetCurrent().User?.Value ?? "";
         }
         catch
         {
-            sid = "";
+            return "";
         }
-
-        return AgentCommands.GetSetup(AppPaths.AgentFile, AgentBits(), sid, AppPaths.PsHome);
     }
+
+    private static string GetAgentSetup() => AgentCommands.GetSetup(AppPaths.AgentFile, AgentBits(), UserSid(), AppPaths.PsHome);
 
     /// <summary>
     /// Runs the request through the agent: done or failed according to its result, unknown when it has not finished

@@ -163,7 +163,7 @@ public class ScheduleDaysTests
         Assert.StartsWith("try {\r\n$t = '2026-12-18T08:00:00', '2026-12-18T22:00:00', '2026-12-18T00:00:00' | ", ScheduleCommands.GetSetup(Mixed, At(18, 12)));
         string Many(int n) => string.Join(";", Enumerable.Range(0, n).Select(i => $"1{i}:11-2{i % 4}:5{i}=99 Mon,Tue,Wed,Thu,Fri,Sat"));
         Assert.Null(Schedule.Parse(Many(Schedule.MaxWindows + 1)));
-        var setup = ScheduleCommands.GetSetup(Schedule.Parse(Many(Schedule.MaxWindows))!, At(18, 12));
+        var setup = ScheduleCommands.GetSetup(Schedule.Parse(Many(Schedule.MaxWindows))!, At(18, 12), sid: "S-1-5-21-1234567890-1234567890-1234567890-1001");
         Assert.InRange(EncodedCommand.Encode(setup).Length, 1, 32000);
     }
 }

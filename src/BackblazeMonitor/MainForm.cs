@@ -156,6 +156,9 @@ internal sealed partial class MainForm : Form, ITrayHost
         _diagnosing = true;
         try
         {
+            // Windows set by version 1.3 or before: their task is hidden from a standard account until they are applied again
+            var hidden = _settings.Schedule is null ? "not installed"
+                : "deleted, or hidden from this account: choose \"Time window...\" in the limit menu and press OK to install it again";
             // The slow reads (service, tasks, policy, files) are off the UI thread
             var (versions, service, tasks, errors) = await Task.Run(() =>
             {
@@ -166,7 +169,7 @@ internal sealed partial class MainForm : Form, ITrayHost
                     ".NET " + Environment.Version,
                     "Backblaze " + BackblazeVersion(),
                 };
-                var t = new[] { "Agent: " + PrivilegedRunner.DescribeAgent(), "Time windows: " + AgentTaskClient.Describe(BzConstants.ScheduleTask) };
+                var t = new[] { "Agent: " + PrivilegedRunner.DescribeAgent(), "Time windows: " + AgentTaskClient.Describe(BzConstants.ScheduleTask, hidden) };
                 return (v, DescribeService(), t, Diagnostic.Tail(File.Exists(AppPaths.ErrorLog) ? SharedFile.ReadText(AppPaths.ErrorLog) : null));
             });
             while (_workerRunning) await Task.Delay(30); // the monitor collections are the worker's until then
@@ -897,7 +900,7 @@ internal sealed partial class MainForm : Form, ITrayHost
         var s = Schedule.Parse(txt);
         if (s is not null)
         {
-            ApplyQos(ScheduleCommands.GetSetup(s, DateTime.Today, AppPaths.PsHome), s, null);
+            ApplyQos(ScheduleCommands.GetSetup(s, DateTime.Today, AppPaths.PsHome, PrivilegedRunner.UserSid()), s, null);
             return;
         }
 

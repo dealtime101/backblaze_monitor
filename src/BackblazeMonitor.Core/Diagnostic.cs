@@ -14,12 +14,16 @@ public static class Diagnostic
 
     private static readonly string[] PrivateKeys = { "VacationHost", "VacationKey", "AlertUrl" };
 
-    // A path has no clear end when it holds spaces: it is taken up to the quote that closes it in a .NET message, to
-    // ":line 12", or to the end of the line. Better to lose words than to leave half a name. The Windows and Backblaze
-    // folders are named the same everywhere, and say something: they stay.
+    // Where a path ends, spaces and all. Between quotes, as .NET writes it: at the closing quote, which is followed by a
+    // space or punctuation and has no other closing quote after it ("Girls' photo.jpg'" goes on). Without quotes: at a
+    // character no path can hold, or at the end of the line; better to lose words than to leave half a name. The
+    // Windows and Backblaze folders are named the same everywhere, and say something: they stay.
+    private const string Root = @"(?:(?<![A-Za-z])[A-Za-z]:[\\/]|\\\\(?=[^\s\\])|file:/)";
+
     private static readonly Regex Private = new(
         @"(?<keep>(?<![A-Za-z])[A-Za-z]:\\(?:ProgramData\\Backblaze(?:Monitor)?|Program Files(?: \(x86\))?\\Backblaze|Windows)(?=\\)[^\s'""<>|]*)" +
-        @"|(?<path>(?:(?<![A-Za-z])[A-Za-z]:[\\/]|\\\\(?=[^\s\\])|file:/)[^\r\n""]*?(?=:line \d|'(?= is | because |\.?\s*(?:[\r\n]|$))|[""\r\n]|$))" +
+        @"|(?<path>(?<=')" + Root + @"[^\r\n""]*?(?='(?=[\s.,;:)\]]|$)(?![^'\r\n]*[^\s('\r\n]'(?![A-Za-z]))|[""\r\n]|$))" +
+        @"|(?<path>" + Root + @"(?:[^\r\n"":*?<>|]|:(?=[\\/]))*)" +
         @"|(?<mail>[^\s'""<>]+@[^\s'""<>]+)" +
         @"|(?<ip>(?<!Version=|[\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d.]*\d))",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
