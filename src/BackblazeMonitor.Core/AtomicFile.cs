@@ -46,7 +46,14 @@ public static class AtomicFile
         var tmp = TempPath(path);
         try
         {
-            File.WriteAllText(tmp, text, encoding);
+            using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+            using (var w = new StreamWriter(fs, encoding))
+            {
+                w.Write(text);
+                w.Flush();
+                fs.Flush(flushToDisk: true); // before the rename: otherwise a power cut can leave the new name on empty content
+            }
+
             File.Move(tmp, path, overwrite: true);
         }
         catch
