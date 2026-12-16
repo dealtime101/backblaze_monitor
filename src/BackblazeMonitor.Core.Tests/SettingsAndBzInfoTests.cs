@@ -47,6 +47,7 @@ public class SettingsAndBzInfoTests
         Assert.True(s.ShowBits);
         Assert.Equal(0, s.Period);
         Assert.Equal(120, s.StallAlertMin);
+        Assert.Null(s.Schedule); // a window followed by anything else is not a window
         Assert.Equal("", s.VacationHost); // the text after a Schedule value is not a key of its own
         // the same keys at the start of a line, even indented, are read
         var ok = Settings.Parse("  TopMost=True\r\n\tUnits=bytes\r\nPeriod=2\r\nVacationHost=nas\r\n");
