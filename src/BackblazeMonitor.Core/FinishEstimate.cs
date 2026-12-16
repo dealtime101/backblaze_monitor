@@ -79,6 +79,24 @@ public static class FinishEstimate
         return Math.Min(sec, MaxSeconds);
     }
 
+    /// <summary>
+    /// Same, while the limit is lifted (<see cref="LimitBreak"/>): at full speed until the end of the break, then with the
+    /// windows or the limit that comes back.
+    /// </summary>
+    /// <param name="window">Windows that come back; <c>null</c> = a fixed limit does.</param>
+    /// <param name="backBits">That fixed limit, bits per second; 0 = none or not known.</param>
+    /// <param name="usual">Usual rate, bytes per second. Under a fixed limit it was measured with it, so the live rate counts when it is higher.</param>
+    /// <param name="until">End of the break, local time.</param>
+    public static double GetBreakSeconds(double bytes, Schedule? window, double backBits, double usual, double live, DateTime until, DateTime now)
+    {
+        var rate = Math.Max(usual, live);
+        var left = Math.Max(0, (until - now).TotalSeconds);
+        if (rate * left >= bytes) return bytes / rate;
+        bytes -= rate * left;
+        var after = window is not null ? GetSeconds(bytes, window, rate, 0, now.AddSeconds(left)) : bytes / (backBits > 0 ? Math.Min(rate, backBits / 8) : rate);
+        return Math.Min(left + after, MaxSeconds);
+    }
+
     /// <summary>What the time window box says about the window being typed; empty when there is nothing to say.</summary>
     public static string GetPreview(string typed, long? bytes, double? usual, DateTime now) =>
         bytes > 0 && usual is { } rate && Schedule.Parse(typed) is { } window

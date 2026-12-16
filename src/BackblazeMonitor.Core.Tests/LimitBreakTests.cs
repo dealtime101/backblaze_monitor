@@ -13,8 +13,10 @@ public class LimitBreakTests
         Assert.Throws<ArgumentOutOfRangeException>(() => LimitBreak.Request(3));
         Assert.Contains("if ($r -cin 'free 1', 'free 2', 'free 4') { $h = [int]$r.Substring(5)\r\n", LimitBreak.GetAgentLines());
         Assert.Contains("if ($r -ceq 'free 0') { ", LimitBreak.GetAgentLines());
-        Assert.StartsWith("try { $h = 4\r\n$q = ", LimitBreak.GetElevatedScript(4));
-        Assert.StartsWith("try { if (Get-ScheduledTask -TaskName 'BackblazeMonitorBreak' ", LimitBreak.GetElevatedScript(0));
+        var back = "$c = '" + AgentCommands.EscapeSingleQuoted(LimitBreak.GetRestore()) + "'\r\n";
+        Assert.StartsWith(back, LimitBreak.GetAgentLines());
+        Assert.StartsWith("try { " + back + "$h = 4\r\n$q = ", LimitBreak.GetElevatedScript(4));
+        Assert.StartsWith("try { " + back + "if (Get-ScheduledTask -TaskName 'BackblazeMonitorBreak' ", LimitBreak.GetElevatedScript(0));
     }
 
     [Fact]
@@ -24,7 +26,9 @@ public class LimitBreakTests
         int P(string s) => body.IndexOf(s, StringComparison.Ordinal);
         Assert.InRange(P("Register-ScheduledTask -TaskName 'BackblazeMonitorBreak'"), 1, P("Disable-ScheduledTask") - 1);
         Assert.InRange(P("Disable-ScheduledTask"), 1, P("Remove-NetQosPolicy") - 1);
-        Assert.Contains("GetBytes('" + AgentCommands.EscapeSingleQuoted(LimitBreak.GetRestore()) + "')", body);
+        // also at the start of a computer that was off, where it does nothing before the end
+        Assert.Contains("(New-ScheduledTaskTrigger -AtStartup), (New-ScheduledTaskTrigger -AtLogOn) -Action", body);
+        Assert.Contains("\"if ([DateTime]::UtcNow.Ticks -lt $u) { exit 0 }`r`n\" + $c", body);
         Assert.EndsWith("Unregister-ScheduledTask -TaskName 'BackblazeMonitorBreak' -Confirm:$false -ErrorAction Stop", LimitBreak.GetRestore());
     }
 
@@ -68,7 +72,8 @@ public class LimitBreakTests
     [Fact]
     public void The_end_is_kept_in_the_settings()
     {
-        var s = new Settings { FreeUntil = Now };
+        var s = new Settings { FreeUntil = Now, FreeBack = 5_000_000 };
+        Assert.Equal(5_000_000, Settings.Parse(s.ToFileText()).FreeBack);
         Assert.Contains("FreeUntil=2026-12-16T17:00:00Z\r\n", s.ToFileText());
         var back = Settings.Parse(s.ToFileText()).FreeUntil;
         Assert.Equal((Now, DateTimeKind.Utc), (back, back!.Value.Kind));
@@ -81,7 +86,7 @@ public class LimitBreakTests
             s.Save(path);
             s.FreeUntil = null;
             s.Save(path);
-            Assert.DoesNotContain("FreeUntil", File.ReadAllText(path));
+            Assert.DoesNotContain("Free", File.ReadAllText(path));
         }
         finally
         {

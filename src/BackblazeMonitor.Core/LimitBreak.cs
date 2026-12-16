@@ -4,7 +4,7 @@ namespace BackblazeMonitor.Core;
 
 /// <summary>
 /// The limit lifted for a few hours, then back by itself. Windows brings it back, not the tile: a SYSTEM task that runs
-/// once, at the end (or at the next start of a computer that was off), so closing the tile or restarting changes nothing.
+/// once, at the end (as soon as a computer that was off starts again, or somebody signs in), so closing the tile or restarting changes nothing.
 /// Meanwhile the task of the time windows is disabled, or its next switch would end the break. What has to come back is
 /// in the description of the new task: the fixed limit, unless there are time windows, which then decide.
 /// </summary>
@@ -28,7 +28,7 @@ public static class LimitBreak
     public const string Forget = $"Unregister-ScheduledTask -TaskName '{F}' -Confirm:$false -ErrorAction SilentlyContinue; ";
 
     /// <summary>
-    /// What the task runs. The command of the windows is waited for: the limit is back when the task is gone. The task goes
+    /// What the task runs once the break is over. The command of the windows is waited for: the limit is back when the task is gone. The task goes
     /// last, so a failure leaves it there.
     /// </summary>
     public static string GetRestore() =>
@@ -45,18 +45,23 @@ public static class LimitBreak
         "}\r\n" +
         $"Unregister-ScheduledTask -TaskName '{F}' -Confirm:$false -ErrorAction Stop";
 
+    /// <summary>Puts <see cref="GetRestore"/> in <c>$c</c>, where the two scripts below expect it.</summary>
+    private static string GetWayBack() => $"$c = '{AgentCommands.EscapeSingleQuoted(GetRestore())}'\r\n";
+
     /// <summary>
     /// Lifts the limit for <c>$h</c> hours. The way back first, the limit last: a failure in between puts things back. A
-    /// break already running is replaced, and what it had to bring back is kept.
+    /// break already running is replaced, and what it had to bring back is kept. Windows waits some ten minutes before it runs
+    /// a task missed while the computer was off: the starts and sign-ins run it too, and before the end it does nothing.
     /// </summary>
     public static string GetBody() =>
         $"$q = Get-NetQosPolicy -Name '{Q}' -ErrorAction SilentlyContinue; " +
         $"$x = Get-ScheduledTask -TaskName '{F}' -ErrorAction SilentlyContinue; " +
         $"$w = Get-ScheduledTask -TaskName '{W}' -ErrorAction SilentlyContinue; " +
         "$k = if ($x) { $x.Description } elseif ($q) { [string][int64]$q.ThrottleRateAction } else { '0' }\r\n" +
-        $"$e = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes('{AgentCommands.EscapeSingleQuoted(GetRestore())}'))\r\n" +
+        "$u = [DateTime]::UtcNow.AddHours($h).AddSeconds(-5).Ticks\r\n" +
+        "$e = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes(\"if ([DateTime]::UtcNow.Ticks -lt $u) { exit 0 }`r`n\" + $c))\r\n" +
         "try {\r\n" +
-        $"Register-ScheduledTask -TaskName '{F}' -Description $k -Trigger (New-ScheduledTaskTrigger -Once -At (Get-Date).AddHours($h)) " +
+        $"Register-ScheduledTask -TaskName '{F}' -Description $k -Trigger (New-ScheduledTaskTrigger -Once -At (Get-Date).AddHours($h)), (New-ScheduledTaskTrigger -AtStartup), (New-ScheduledTaskTrigger -AtLogOn) " +
         "-Action (New-ScheduledTaskAction -Execute \"$PSHOME\\powershell.exe\" -Argument \"-NoProfile -NonInteractive -EncodedCommand $e\") " +
         "-Settings (New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 5)) " +
         "-User 'SYSTEM' -RunLevel Highest -Force -ErrorAction Stop | Out-Null\r\n" +
@@ -65,20 +70,19 @@ public static class LimitBreak
         "} catch { $y = $_; if (-not $x) { " +
         $"if ($w) {{ Enable-ScheduledTask -TaskName '{W}' -ErrorAction SilentlyContinue | Out-Null }}; {Forget}}}; throw $y }}\r\n";
 
-    /// <summary>Ends the break now: the same task, run early, and waited for.</summary>
+    /// <summary>Ends the break now: does here what the task was to do.</summary>
     public static string GetResume() =>
-        $"if (Get-ScheduledTask -TaskName '{F}' -ErrorAction SilentlyContinue) {{ Start-ScheduledTask -TaskName '{F}' -ErrorAction Stop; " +
-        $"for ($i = 0; $i -lt 60 -and (Get-ScheduledTask -TaskName '{F}' -ErrorAction SilentlyContinue); $i++) {{ Start-Sleep -Milliseconds 500 }}; " +
-        "if ($i -ge 60) { throw 'the limit did not come back' } }\r\n";
+        $"if (Get-ScheduledTask -TaskName '{F}' -ErrorAction SilentlyContinue) {{ . ([scriptblock]::Create($c)) }}\r\n";
 
     /// <summary>The lines of the agent: a closed list, like its other requests.</summary>
     public static string GetAgentLines() =>
+        GetWayBack() +
         $"if ($r -cin {string.Join(", ", Hours.Select(h => "'" + Request(h) + "'"))}) {{ $h = [int]$r.Substring(5)\r\n{GetBody()}exit 0 }}\r\n" +
         $"if ($r -ceq '{Request(0)}') {{ {GetResume()}exit 0 }}\r\n";
 
     /// <summary>The same, for the route with a UAC prompt.</summary>
     public static string GetElevatedScript(int hours) =>
-        "try { " + (hours == 0 ? GetResume() : string.Create(CultureInfo.InvariantCulture, $"$h = {hours}\r\n") + GetBody()) + "exit 0 } catch { exit 1 }";
+        "try { " + GetWayBack() + (hours == 0 ? GetResume() : string.Create(CultureInfo.InvariantCulture, $"$h = {hours}\r\n") + GetBody()) + "exit 0 } catch { exit 1 }";
 
     /// <summary>Whether the tile still has to say that the limit is lifted.</summary>
     /// <param name="until">End saved in the settings, UTC; one that no duration can give (a clock that was wrong) is none.</param>

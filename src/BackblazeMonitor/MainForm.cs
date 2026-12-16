@@ -724,9 +724,13 @@ internal sealed partial class MainForm : Form, ITrayHost
         var live = _monitor.Total / BzConstants.WindowSec;
         _usualRate = _monitor.GetUsualRate(_settings.Schedule, now);
         // A window saved but not applied (its task is gone) has no say in the finish
-        double? seconds = _remaining.Bytes > 0 && _usualRate is { } usual && _settings.Schedule is { } window && window.IsApplied(now, _qosBits)
-            ? FinishEstimate.GetSeconds(_remaining.Bytes.Value, window, usual, live, now)
-            : null;
+        double? seconds = null;
+        if (_remaining.Bytes is > 0 and var bytes && _usualRate is { } usual)
+        {
+            if (_settings.FreeUntil is { } until) seconds = FinishEstimate.GetBreakSeconds(bytes, _settings.Schedule, _settings.FreeBack, usual, live, until.ToLocalTime(), now);
+            else if (_settings.Schedule is { } window && window.IsApplied(now, _qosBits)) seconds = FinishEstimate.GetSeconds(bytes, window, usual, live, now);
+        }
+
         _lblRemain.Text = Formatting.GetRemainingText(_remaining.Bytes, _remaining.Files, live, now, seconds);
         // Orange, and said in words too: a "!" on the line, the disks in the tooltip and for a screen reader
         var disks = string.Join("\n", _diskAlerts.Select(a => a.Text));
@@ -978,6 +982,7 @@ internal sealed partial class MainForm : Form, ITrayHost
         {
             SetLimitMessage(LimitMessages.Applied, true);
             _settings.Schedule = s;
+            if (_settings.FreeUntil is null) _settings.FreeBack = (long)Math.Max(0, _qosBits); // a longer break brings back the same limit
             _settings.FreeUntil = freeHours > 0 ? DateTime.UtcNow.AddHours(freeHours) : null;
             SaveSettings();
             if (freeHours > 0) _events.Add(DateTime.Now, EventKind.Info, $"Limit lifted for {freeHours} h from the tile", EventSource.Limit, "0");

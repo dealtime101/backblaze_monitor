@@ -42,6 +42,20 @@ public class FinishEstimateTests
     }
 
     [Fact]
+    public void A_break_of_the_limit_goes_at_full_speed_until_its_end()
+    {
+        double Break(double bytes, Schedule? s, double back, double live = 0, double hours = 2) =>
+            FinishEstimate.GetBreakSeconds(bytes, s, back, 4 * MB, live, Noon.AddHours(hours), Noon) / H;
+
+        Assert.Equal(1, Break(4 * H * MB, Day, 0), 6); // done before the end
+        Assert.Equal(2 + 8 + 1, Break((8 + 8 + 4) * H * MB, Day, 0), 6); // 2 h free, 8 h in the window, 1 h after 22:00
+        Assert.Equal(2 + 3, Break((8 + 3) * H * MB, null, 8 * MB), 6); // back to 8 Mbps
+        Assert.Equal(1, Break(10 * H * MB, null, 8 * MB, 10 * MB), 6); // faster than ever measured under the limit
+        Assert.Equal(3, Break(12 * H * MB, null, 0), 6); // limit not known
+        Assert.Equal(3, Break(3 * H * MB, null, 8 * MB, 0, -0.01), 6); // just over
+    }
+
+    [Fact]
     public void Never_endless() =>
         Assert.Equal("done > 100 yr", Formatting.FormatEta(FinishEstimate.GetSeconds(1e15, Day, 1, 0, Noon), Noon));
 
