@@ -56,7 +56,11 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             using var form = new MainForm();
             var listener = new Thread(() => ListenForSecondLaunch(showEvent, form)) { IsBackground = true, Name = "show-request" };
-            listener.Start();
+            // Started once the window exists: a signal sent earlier stays pending in the event instead of being dropped
+            form.HandleCreated += (_, _) =>
+            {
+                if (listener.ThreadState.HasFlag(System.Threading.ThreadState.Unstarted)) listener.Start();
+            };
             // Not ShowDialog: hiding a modal window ends its loop, and minimizing the tile to the
             // notification area would close the monitor.
             Application.Run(form);
