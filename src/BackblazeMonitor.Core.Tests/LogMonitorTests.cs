@@ -431,7 +431,7 @@ public sealed class LogMonitorTests : IDisposable
         Assert.True(Directory.Exists(_history)); // nothing was written over it
 
         Directory.Delete(_history);
-        File.WriteAllText(_history, "24.log 639000000000000000 777\r\n");
+        File.WriteAllText(_history, $"24.log {T("2026-09-24 12:00:00").Ticks} 777\r\n"); // inside the 7 days kept
         Assert.True(m.SaveHistory());
         Assert.Equal("2 logs, 5777 bytes", Saved()); // the old slots survive, with what was counted meanwhile
     }
