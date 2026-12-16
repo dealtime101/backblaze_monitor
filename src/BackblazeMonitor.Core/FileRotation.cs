@@ -14,7 +14,14 @@ public static class FileRotation
     {
         var info = new FileInfo(path);
         if (!info.Exists || info.Length <= maxBytes) return false;
-        File.Move(path, path + ".old", overwrite: true);
-        return true;
+        try
+        {
+            File.Move(path, path + ".old", overwrite: true);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false; // held by someone else: the log keeps growing until a later call can rotate it
+        }
     }
 }
