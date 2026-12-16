@@ -88,7 +88,7 @@ internal sealed class StatusDot : Control
 
 /// <summary>
 /// The rate chart: owner-drawn from <see cref="GraphCurve"/> data. Brushes, pens and fonts are created once.
-/// The owner pushes the data and the hover marker; this control only draws and reports the mouse column.
+/// This control only draws: the owner pushes the data, handles the mouse events itself and sets the hover marker.
 /// </summary>
 internal sealed class GraphPanel : Control
 {
