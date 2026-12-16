@@ -149,6 +149,22 @@ public class VolumeTests
     }
 
     [Fact]
+    public void Text_does_not_follow_a_culture_with_a_decimal_comma()
+    {
+        var saved = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("fr-FR");
+            var sm = new[] { Smp(T0 - 2 * 86400, "E", 650 * G), Smp(T0, "E", 750 * G) };
+            Assert.Equal("E: 75.0 % 250.00 GB 50.00 GB/d done ~5 d", Squash(Lines(Vg, sm)[1]));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = saved;
+        }
+    }
+
+    [Fact]
     public void Text_header_and_rows()
     {
         var sm = new[] { Smp(T0 - 2 * 86400, "E", 650 * G), Smp(T0, "E", 750 * G) };
