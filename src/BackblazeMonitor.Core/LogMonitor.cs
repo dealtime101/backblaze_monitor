@@ -14,6 +14,9 @@ public enum NetState
 
     /// <summary>No transmission log found.</summary>
     NoLog,
+
+    /// <summary>A transmission log is there but could not be read: whether anything is sent is unknown.</summary>
+    Unreadable,
 }
 
 /// <summary>A file of the log folder, as <see cref="LogMonitor.Sample(IReadOnlyList{LogFileInfo}, DateTime, Func{string, long, LogChunk?}?)"/> sees it.</summary>
@@ -174,6 +177,8 @@ public sealed class LogMonitor
         // The log was missing and has just reappeared
         if (State == NetState.NoLog) State = NetState.Init;
 
+        _unreadable.IntersectWith(files.Select(f => f.FullPath));
+
         var cut = now.AddSeconds(-BzConstants.WindowSec);
         var since = now.AddSeconds(-Periods.LongestSec);
         var keep = files.Where(f => f.IsLog && f.LastWriteLocal >= since).ToList();
@@ -200,7 +205,13 @@ public sealed class LogMonitor
             // New, restored from historique.txt, or truncated: start again from zero
             if (e is null || e.Stamp is null || f.Length < e.Pos) e = new LogEntry();
             var r = reader(f.FullPath, e.Pos);
-            if (r is null) continue; // unreadable for now: next pass
+            if (r is null)
+            {
+                _unreadable.Add(f.FullPath); // unreadable for now: next pass
+                continue;
+            }
+
+            _unreadable.Remove(f.FullPath);
             if (r.Restarted) e = new LogEntry(); // replaced by a longer file: nothing of the old one stays
             read += r.Text.Length;
 
@@ -251,6 +262,9 @@ public sealed class LogMonitor
         return read;
     }
 
+    // Logs whose last read failed
+    private readonly HashSet<string> _unreadable = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     /// Computes peak, volume, current rate and state as of <paramref name="now"/>. The window slides even
     /// when the log does not move.
@@ -298,6 +312,8 @@ public sealed class LogMonitor
             State = NetState.Idle;
         }
 
+        if (State == NetState.Idle && _unreadable.Count > 0) State = NetState.Unreadable;
+
         // The peak is the higher of the two measures: never under the rate displayed just above (BAC466.28)
         if (Rate > Peak) Peak = Rate;
     }
@@ -319,6 +335,7 @@ public static class NetworkTexts
     {
         NetState.Ok => "Uploading",
         NetState.NoLog => "No log",
+        NetState.Unreadable => "Log unreadable",
         _ => "No transfer",
     };
 
@@ -332,6 +349,7 @@ public static class NetworkTexts
     public static string GetStatsText(NetState state, int period, HistoryResult? hist, double peak, double total, bool showBits)
     {
         if (state == NetState.NoLog) return "Transmission log not found";
+        if (state == NetState.Unreadable && period == 0) return "Transmission log unreadable";
         if (period > 0 && hist is not null)
         {
             return Formatting.FormatSize(hist.Bytes) + " over " + Periods.At(period).Text + "  -  average " +
@@ -351,6 +369,7 @@ public static class NetworkTexts
     public static string GetChartEmptyText(NetState state, int period, int points, HistoryResult? hist)
     {
         if (state == NetState.NoLog) return "Backblaze log not found";
+        if (state == NetState.Unreadable) return "Backblaze log unreadable";
         if (state == NetState.Init || (period > 0 && hist is null)) return "Loading...";
         if (period == 0 && points == 1) return "One block sent so far";
         return "Nothing sent in the last " + Periods.At(period).Text;

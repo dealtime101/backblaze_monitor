@@ -437,6 +437,21 @@ public sealed class LogMonitorTests : IDisposable
     }
 
     [Fact]
+    public void A_log_that_cannot_be_read_is_not_shown_as_nothing_sent()
+    {
+        var m = NewMonitor();
+        var now = T("2026-09-25 00:10:00");
+        var files = new[] { new LogFileInfo(Path.Combine(_logDir, "25.log"), now, now.ToUniversalTime(), 10) };
+        m.Sample(files, now, (_, _) => null);
+        m.Refresh(now);
+        Assert.Equal(NetState.Unreadable, m.State);
+        Assert.Equal("Log unreadable", NetworkTexts.GetTag(m.State));
+        m.Sample(files, now, (_, _) => new LogChunk("", 10));
+        m.Refresh(now);
+        Assert.Equal(NetState.Idle, m.State);
+    }
+
+    [Fact]
     public void Saving_keeps_the_previous_history_file_as_bak()
     {
         var m = NewMonitor();
