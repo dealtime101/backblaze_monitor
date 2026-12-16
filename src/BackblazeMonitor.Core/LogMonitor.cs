@@ -336,6 +336,9 @@ public sealed class LogMonitor
         if (Rate > Peak) Peak = Rate;
     }
 
+    /// <summary>Usual rate outside <paramref name="inPlace"/>, see <see cref="FinishEstimate.GetUsualRate"/>.</summary>
+    public double? GetUsualRate(Schedule? inPlace, DateTime now) => FinishEstimate.GetUsualRate(Logs.Values.Select(e => e.Slots), inPlace, now);
+
     /// <summary>History of the chart period (all but the first); <c>null</c> for the live 30-minute curve (period 0).</summary>
     public HistoryResult? GetHistory(int period, DateTime now)
     {

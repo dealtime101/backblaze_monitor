@@ -7,7 +7,7 @@ internal sealed class ScheduleDialog : Form
 {
     private readonly TextBox _text;
 
-    private ScheduleDialog(string initial, bool topMost)
+    private ScheduleDialog(string initial, bool topMost, Func<string, string> preview)
     {
         SuspendLayout();
         AutoScaleDimensions = new SizeF(96f, 96f);
@@ -40,11 +40,21 @@ internal sealed class ScheduleDialog : Form
             TabIndex = 0,
             AccessibleName = "Time window",
         };
+        // The finish with the window being typed, before it is applied
+        var effect = new Label
+        {
+            Text = preview(initial),
+            Location = new Point(12, fieldTop + 28),
+            Size = new Size(376, 18),
+            AutoSize = false,
+            AutoEllipsis = true,
+        };
+        _text.TextChanged += (_, _) => effect.Text = preview(_text.Text);
         var ok = new Button
         {
             Text = "OK",
             DialogResult = DialogResult.OK,
-            Location = new Point(232, fieldTop + 28),
+            Location = new Point(232, fieldTop + 50),
             Size = new Size(75, 26),
             TabIndex = 1,
         };
@@ -52,12 +62,12 @@ internal sealed class ScheduleDialog : Form
         {
             Text = "Cancel",
             DialogResult = DialogResult.Cancel,
-            Location = new Point(313, fieldTop + 28),
+            Location = new Point(313, fieldTop + 50),
             Size = new Size(75, 26),
             TabIndex = 2,
         };
-        ClientSize = new Size(400, fieldTop + 28 + 26 + 8);
-        Controls.AddRange(new Control[] { prompt, _text, ok, cancel });
+        ClientSize = new Size(400, fieldTop + 50 + 26 + 8);
+        Controls.AddRange(new Control[] { prompt, _text, effect, ok, cancel });
         AcceptButton = ok;
         CancelButton = cancel;
         ResumeLayout(false);
@@ -69,9 +79,10 @@ internal sealed class ScheduleDialog : Form
     }
 
     /// <summary>Shows the box. Returns the text typed, or <c>null</c> when cancelled.</summary>
-    public static string? Prompt(IWin32Window? owner, string initial, bool topMost)
+    /// <param name="preview">Text shown under the field for what is typed so far.</param>
+    public static string? Prompt(IWin32Window? owner, string initial, bool topMost, Func<string, string> preview)
     {
-        using var d = new ScheduleDialog(initial, topMost);
+        using var d = new ScheduleDialog(initial, topMost, preview);
         d.StartPosition = owner is null ? FormStartPosition.CenterScreen : FormStartPosition.CenterParent; // near the window that asked
         var r = owner is null ? d.ShowDialog() : d.ShowDialog(owner);
         return r == DialogResult.OK ? d._text.Text : null;

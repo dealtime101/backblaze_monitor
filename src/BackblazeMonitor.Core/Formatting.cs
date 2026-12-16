@@ -67,13 +67,14 @@ public static class Formatting
     /// Remaining-to-back-up line. <paramref name="bytesPerSec"/> is the average over the last 30 minutes,
     /// gaps included. Unknown bytes (<c>null</c>) is never shown as 0.
     /// </summary>
-    public static string GetRemainingText(long? bytes, long? files, double bytesPerSec, DateTime now)
+    /// <param name="seconds">Time left when something better than that average knows it (<see cref="FinishEstimate"/>).</param>
+    public static string GetRemainingText(long? bytes, long? files, double bytesPerSec, DateTime now, double? seconds = null)
     {
         if (bytes is null) return "Remaining: unknown (Backblaze report unreadable)";
         if (bytes == 0) return "Backup up to date";
         var t = "Remaining " + FormatSize(bytes.Value);
         if (files is not null) t += " - " + files.Value.ToString("N0", BzConstants.Invariant) + (files.Value == 1 ? " file" : " files");
-        if (bytesPerSec > 0) t += " - " + FormatEta(bytes.Value / bytesPerSec, now);
+        if (bytesPerSec > 0) t += " - " + FormatEta(seconds ?? bytes.Value / bytesPerSec, now);
         return t;
     }
 

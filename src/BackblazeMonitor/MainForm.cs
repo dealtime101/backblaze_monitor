@@ -27,6 +27,7 @@ internal sealed partial class MainForm : Form, ITrayHost
     private DateTime _loggedErrorsSince = DateTime.UtcNow;
     private readonly TrayController _tray;
 
+    private double? _usualRate; // bytes/s with no limit, as of the last pass
     private const string RemainTip = "Click or Enter: progress per disk";
     private IReadOnlyList<DiskAlert> _diskAlerts = Array.Empty<DiskAlert>(); // set by the worker, read once its pass is over
 
@@ -588,8 +589,13 @@ internal sealed partial class MainForm : Form, ITrayHost
 
     private void RenderRemaining(DateTime now)
     {
-        _lblRemain.Text = Formatting.GetRemainingText(
-            _remaining.Bytes, _remaining.Files, _monitor.Total / BzConstants.WindowSec, now);
+        var live = _monitor.Total / BzConstants.WindowSec;
+        _usualRate = _monitor.GetUsualRate(_settings.Schedule, now);
+        // A window saved but not applied (its task is gone) has no say in the finish
+        double? seconds = _remaining.Bytes > 0 && _usualRate is { } usual && _settings.Schedule is { } window && window.IsApplied(now, _qosBits)
+            ? FinishEstimate.GetSeconds(_remaining.Bytes.Value, window, usual, live, now)
+            : null;
+        _lblRemain.Text = Formatting.GetRemainingText(_remaining.Bytes, _remaining.Files, live, now, seconds);
         // Orange, and said in words too: a "!" on the line, the disks in the tooltip and for a screen reader
         var disks = string.Join("\n", _diskAlerts.Select(a => a.Text));
         if (disks.Length > 0) _lblRemain.Text = "! " + _lblRemain.Text;
@@ -787,7 +793,8 @@ internal sealed partial class MainForm : Form, ITrayHost
         }
 
         var was = _settings.Schedule?.Text ?? ScheduleTexts.DefaultSpec;
-        var txt = ScheduleDialog.Prompt(Visible ? this : null, was, TopMost);
+        var txt = ScheduleDialog.Prompt(
+            Visible ? this : null, was, TopMost, typed => FinishEstimate.GetPreview(typed, _remaining.Bytes, _usualRate, DateTime.Now));
         var s = Schedule.Parse(txt);
         if (s is not null)
         {
