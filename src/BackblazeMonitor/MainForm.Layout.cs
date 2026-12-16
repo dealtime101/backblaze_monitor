@@ -122,7 +122,7 @@ internal sealed partial class MainForm
 
         // Network block: arrow, rate, tag
         _lblUpIcon = MakeLabel(_style.Glyph, UiStyle.IdleIcon, new Point(14, 90), new Size(22, 22), "");
-        _lblSpeed = MakeActionLabel(_style.Speed, UiStyle.IdleSpeed, new Point(36, 85), new Size(140, 28), "--", "Upload rate, Enter to switch Mbps and MB/s, P for the next chart period", 8);
+        _lblSpeed = MakeActionLabel(_style.Speed, UiStyle.IdleSpeed, new Point(36, 85), new Size(140, 28), "--", "Upload rate, Enter to switch Mbps and MB/s, P for the next chart period", 1);
         _lblNetTag = MakeLabel(_style.Small, UiStyle.Muted, new Point(176, 93), new Size(110, 16));
         _lblNetTag.TextAlign = ContentAlignment.MiddleRight;
 
@@ -135,10 +135,11 @@ internal sealed partial class MainForm
             // refresh (period and figures, see RenderNetwork) (BAC466.9)
             AccessibleName = "Upload chart",
             AccessibleRole = AccessibleRole.Chart,
+            TabIndex = 2,
         };
 
         _lblNetStats = MakeLabel(_style.Small, UiStyle.Muted, new Point(14, 158), new Size(272, 16));
-        _lblRemain = MakeActionLabel(_style.Small, UiStyle.Muted, new Point(14, 176), new Size(272, 16), "", "Remaining to upload, Enter for the progress per disk", 9);
+        _lblRemain = MakeActionLabel(_style.Small, UiStyle.Muted, new Point(14, 176), new Size(272, 16), "", "Remaining to upload, Enter for the progress per disk", 3);
         tipGeneral.SetToolTip(_lblRemain, "Click or Enter: progress per disk");
 
         // Upload limit
@@ -152,7 +153,7 @@ internal sealed partial class MainForm
             MaxDropDownItems = QosChoices.All.Count + 1, // every entry (None, the Mbps steps, the window) and the one custom rate, without scrolling
             AccessibleName = "Upload limit",
             TabStop = true,
-            TabIndex = 1,
+            TabIndex = 4,
         };
         foreach (var c in _choices) _cboLimit.Items.Add(c.Text);
         _lblLimitMsg = MakeLabel(_style.Small, UiStyle.Muted, new Point(202, 201), new Size(84, 18));
@@ -182,13 +183,13 @@ internal sealed partial class MainForm
             LinkBehavior = LinkBehavior.AlwaysUnderline,
             AutoSize = false,
             TabStop = true,
-            TabIndex = 2,
+            TabIndex = 5,
             AccessibleName = "Backblaze throttle mode",
         };
 
-        _btnStart = MakeButton("Start", 14, 3);
-        _btnStop = MakeButton("Stop", 108, 4);
-        _btnRestart = MakeButton("Restart", 202, 5);
+        _btnStart = MakeButton("Start", 14, 6);
+        _btnStop = MakeButton("Stop", 108, 7);
+        _btnRestart = MakeButton("Restart", 202, 8);
 
         // Last files sent: opened below the tile by the button; full path in a tooltip
         _btnFiles = new Button
@@ -203,7 +204,7 @@ internal sealed partial class MainForm
             AccessibleName = "Last files sent",
             AccessibleDescription = "Collapsed",
             TabStop = true,
-            TabIndex = 6,
+            TabIndex = 9,
         };
         _btnFiles.FlatAppearance.BorderSize = 0;
 
@@ -221,7 +222,7 @@ internal sealed partial class MainForm
             Visible = false,
             AccessibleName = "Last files sent",
             TabStop = true,
-            TabIndex = 7,
+            TabIndex = 10,
         };
         _lvFiles.Columns.Add("Time", (int)(74 * scale));
         _lvFiles.Columns.Add("File", (int)(121 * scale));
