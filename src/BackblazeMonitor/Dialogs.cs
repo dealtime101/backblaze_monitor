@@ -23,7 +23,7 @@ internal sealed class ScheduleDialog : Form
         Font = SystemFonts.MessageBoxFont ?? Font;
 
         // The prompt takes the height its text needs with the system font; the field and the buttons sit below it
-        var promptHeight = DialogLayout.TextHeight(ScheduleTexts.Prompt, Font, 376);
+        var promptHeight = DialogLayout.TextHeight(ScheduleTexts.Prompt, Font, 376, DeviceDpi);
         var prompt = new Label
         {
             Text = ScheduleTexts.Prompt,
@@ -82,8 +82,9 @@ internal sealed class ScheduleDialog : Form
 internal static class DialogLayout
 {
     /// <summary>Height of <paramref name="text"/> wrapped at <paramref name="width"/> in <paramref name="font"/>, never less than the 130 px the box was drawn for.</summary>
-    public static int TextHeight(string text, Font font, int width) =>
-        Math.Max(130, TextRenderer.MeasureText(text, font, new Size(width, 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPadding).Height + 4);
+    public static int TextHeight(string text, Font font, int width, int dpi) =>
+        // The font is already at screen DPI and AutoScale will scale the layout: measure in pixels, answer in 96-DPI units
+        Math.Max(130, TextRenderer.MeasureText(text, font, new Size(width * dpi / 96, 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPadding).Height * 96 / dpi + 4);
 }
 
 /// <summary>Answer of the start box.</summary>
