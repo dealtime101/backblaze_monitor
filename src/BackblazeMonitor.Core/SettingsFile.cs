@@ -20,6 +20,7 @@ public sealed class Settings
     private static readonly Regex ScheduleRx = new(Start + "Schedule=([^\r\n]*)", Opt);
     private static readonly Regex TopMostRx = new(Start + "TopMost=True", Opt);
     private static readonly Regex VacHostRx = new(Start + "VacationHost=([^\r\n]*)", Opt);
+    private static readonly Regex KnownKey = new(Start + "(TopMost|Units|Period|StallAlertMin|Schedule|VacationHost|VacationKey)=", Opt);
     private static readonly Regex VacKeyRx = new(Start + "VacationKey=([^\r\n]*)", Opt);
 
     // Properties set since the load: the others still hold what was read, or the defaults if nothing could be read
@@ -133,11 +134,15 @@ public sealed class Settings
     public bool Save(string path)
     {
         // Read again even after a good load: the vacation keys are edited by hand, possibly while this runs
+        var kept = "";
         if (LoadFailed || File.Exists(path))
         {
             try
             {
-                var disk = Parse(File.Exists(path) ? File.ReadAllText(path) : "");
+                var text = File.Exists(path) ? File.ReadAllText(path) : "";
+                // Comments and lines that are not ours go back as they were, after the keys
+                kept = string.Concat(text.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Trim().Length > 0 && !KnownKey.IsMatch(l)).Select(l => l + "\r\n"));
+                var disk = Parse(text);
                 if (LoadFailed && !_changed.Contains(nameof(TopMost))) _topMost = disk.TopMost;
                 if (LoadFailed && !_changed.Contains(nameof(ShowBits))) _showBits = disk.ShowBits;
                 if (LoadFailed && !_changed.Contains(nameof(Period))) _period = disk.Period;
@@ -158,7 +163,7 @@ public sealed class Settings
         {
             // UTF-8 without BOM: the same bytes as ASCII for the plain keys, and a key path with an accent
             // (a user profile name) survives the round trip
-            AtomicFile.WriteAllText(path, ToFileText(), new UTF8Encoding(false)); // temp file then replace: a cut leaves the old file whole
+            AtomicFile.WriteAllText(path, ToFileText() + kept, new UTF8Encoding(false)); // temp file then replace: a cut leaves the old file whole
             return true;
         }
         catch (Exception ex)
