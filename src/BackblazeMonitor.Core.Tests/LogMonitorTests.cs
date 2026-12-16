@@ -208,6 +208,18 @@ public sealed class LogMonitorTests : IDisposable
         Assert.Equal("Transmission log not found", NetworkTexts.GetStatsText(m.State, 0, null, 0, 0, true));
         Assert.Equal("No log", NetworkTexts.GetTag(m.State));
 
+        // the same monitor, once its folder is there
+        var log = Path.Combine(Directory.CreateDirectory(Path.Combine(_dir, "absent")).FullName, "25.log");
+        File.WriteAllText(log, Lines.Blk("2026-09-25 00:05:00", 10) + "\r\n");
+        File.SetLastWriteTime(log, T("2026-09-25 00:05:00"));
+        m.Sample(T("2026-09-25 00:10:00"));
+        Assert.Equal(NetState.Init, m.State);
+        Assert.Single(m.Points);
+    }
+
+    [Fact]
+    public void An_empty_log_folder_is_nolog_until_a_log_appears()
+    {
         var m2 = NewMonitor();
         m2.Sample(T("2026-09-25 00:10:00")); // empty folder
         Assert.Equal(NetState.NoLog, m2.State);
