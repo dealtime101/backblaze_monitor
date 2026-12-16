@@ -88,7 +88,7 @@ internal sealed partial class MainForm
         if (_appIcon is not null) Icon = _appIcon;
 
         _tipNet = new ToolTip(_components) { AutoPopDelay = 15000 };
-        var tipGeneral = new ToolTip(_components);
+        var tipGeneral = new ToolTip(_components) { AutoPopDelay = 30000 }; // the Limit tip is eight lines
 
         // Status dot and text
         _dot = new StatusDot { Size = new Size(16, 16), Location = new Point(14, 16) };
