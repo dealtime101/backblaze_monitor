@@ -184,9 +184,9 @@ public class ScheduleAndCommandTests
         const string sid = "S-1-5-21-1-2-3-1001";
         var setup = AgentCommands.GetSetup(@"C:\x\requete.txt", Bits, sid);
         // the request folder: protected ACL, SYSTEM and administrators in full, the tile's user to read, write and delete, nobody else
-        Assert.StartsWith("try {\r\nNew-Item -ItemType Directory -Force -Path 'C:\\x' | Out-Null\r\n", setup);
+        Assert.StartsWith("try {\r\nNew-Item -ItemType Directory -Force -Path 'C:\\x' -ErrorAction Stop | Out-Null\r\n", setup);
         Assert.Contains("SetSecurityDescriptorSddlForm('D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301df;;;" + sid + ")')\r\n", setup);
-        Assert.Contains("Set-Acl -LiteralPath 'C:\\x' -AclObject $ac\r\n$a = New-ScheduledTaskAction", setup);
+        Assert.Contains("Set-Acl -LiteralPath 'C:\\x' -AclObject $ac -ErrorAction Stop\r\n$a = New-ScheduledTaskAction", setup);
         foreach (var wide in new[] { ";;;WD)", ";;;BU)", ";;;AU)" }) Assert.DoesNotContain(wide, setup); // no Everyone, Users, Authenticated Users
         Assert.Contains("$a = New-ScheduledTaskAction -Execute 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe' -Argument '-NoLogo -NoProfile -NonInteractive -EncodedCommand ", setup);
         Assert.Contains("'\r\n$o = New-ScheduledTaskSettingsSet -MultipleInstances Queue -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 5)\r\n", setup);

@@ -189,10 +189,10 @@ public static class AgentCommands
         if (cut <= 0) return "";
         var dir = EscapeSingleQuoted(agentFile.Substring(0, cut));
         var user = IsSid(sid) ? $"(A;OICI;0x1301df;;;{sid})" : "";
-        return $"New-Item -ItemType Directory -Force -Path '{dir}' | Out-Null\r\n" +
+        return $"New-Item -ItemType Directory -Force -Path '{dir}' -ErrorAction Stop | Out-Null\r\n" +
                "$ac = New-Object System.Security.AccessControl.DirectorySecurity\r\n" +
                $"$ac.SetSecurityDescriptorSddlForm('D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA){user}')\r\n" +
-               $"Set-Acl -LiteralPath '{dir}' -AclObject $ac\r\n";
+               $"Set-Acl -LiteralPath '{dir}' -AclObject $ac -ErrorAction Stop\r\n";
     }
 
     /// <summary>
