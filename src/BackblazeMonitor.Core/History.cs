@@ -185,8 +185,10 @@ public static class HistoryFile
                 return false;
             }
         }
-        catch
+        catch (Exception ex)
         {
+            // Building the lines failed: said too, or the history would stop being saved with no trace
+            ReadFailures.Report(historyPath, ex, reading: false);
             return false;
         }
     }
