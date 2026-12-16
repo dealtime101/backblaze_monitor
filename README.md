@@ -28,6 +28,10 @@ A small Windows tile that watches the **Backblaze** backup service (`bzserv`): s
 
 The exe is **not code-signed**, so on first launch Windows SmartScreen may show a blue "Windows protected your PC" box: click *More info* → *Run anyway*. If the zip was downloaded from the web, you can also right-click it → Properties → *Unblock* before unzipping.
 
+## New versions
+
+Right-click the notification-area icon → *Updates* → *Check for updates…* compares this version with the last one published on GitHub and offers to open the download page. *Check every week* does it by itself; it is off unless you tick it. Nothing is downloaded or replaced, and the request says nothing about your computer (GitHub sees its IP address, like any site).
+
 ## Administrator rights
 
 Starting or stopping the service and setting a limit need administrator rights: Windows shows a **UAC prompt**. For the limit and time windows, the first prompt creates a SYSTEM scheduled task that handles the following ones without asking again. Nothing runs without that prompt.

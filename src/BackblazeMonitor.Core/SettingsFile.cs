@@ -6,7 +6,7 @@ namespace BackblazeMonitor.Core;
 
 /// <summary>
 /// User preferences saved next to the program in settings.txt (UTF-8 without BOM, CR LF; plain keys are the same bytes as ASCII):
-/// <c>TopMost</c>, <c>Units</c>, <c>Period</c>, <c>StallAlertMin</c>, <c>CompleteAlertDays</c>, <c>Schedule</c>, <c>FreeUntil</c> and <c>FreeBack</c> during a break of the limit, and the optional keys typed by hand:
+/// <c>TopMost</c>, <c>Units</c>, <c>Period</c>, <c>StallAlertMin</c>, <c>CompleteAlertDays</c>, <c>Schedule</c>, <c>FreeUntil</c> and <c>FreeBack</c> during a break of the limit, <c>UpdateCheck</c> and <c>UpdateChecked</c> when the weekly check is on, and the optional keys typed by hand:
 /// <c>VacationHost</c>, <c>VacationKey</c>, <c>AlertUrl</c>, <c>DiskAlertDays</c>, <c>IgnoreDisks</c>.
 /// The launch-at-sign-in state is deliberately not here: it is the Startup shortcut itself.
 /// </summary>
@@ -23,10 +23,12 @@ public sealed class Settings
     private static readonly Regex ScheduleRx = new(Start + "Schedule" + Eq + "([^\r\n]*)", Opt);
     private static readonly Regex FreeRx = new(Start + "FreeUntil" + Eq + "([^ \t\r\n]*)", Opt);
     private static readonly Regex FreeBackRx = new(Start + "FreeBack" + Eq + "([0-9]+)", Opt);
-    private const string FreeFormat = "yyyy-MM-dd'T'HH:mm:ss'Z'";
+    private const string UtcFormat = "yyyy-MM-dd'T'HH:mm:ss'Z'";
+    private static readonly Regex UpdateRx = new(Start + "UpdateCheck" + Eq + "weekly[ \t\r]*$", Opt);
+    private static readonly Regex UpdatedRx = new(Start + "UpdateChecked" + Eq + "([^ \t\r\n]*)", Opt);
     private static readonly Regex TopMostRx = new(Start + "TopMost" + Eq + "True", Opt);
     private static readonly Regex VacHostRx = new(Start + "VacationHost" + Eq + "([^\r\n]*)", Opt);
-    private static readonly Regex KnownKey = new(Start + "(TopMost|Units|Period|StallAlertMin|CompleteAlertDays|Schedule|FreeUntil|FreeBack|VacationHost|VacationKey|AlertUrl|DiskAlertDays|IgnoreDisks)" + Eq, Opt);
+    private static readonly Regex KnownKey = new(Start + "(TopMost|Units|Period|StallAlertMin|CompleteAlertDays|Schedule|FreeUntil|FreeBack|VacationHost|VacationKey|AlertUrl|DiskAlertDays|IgnoreDisks|UpdateCheck|UpdateChecked)" + Eq, Opt);
     private static readonly Regex VacKeyRx = new(Start + "VacationKey" + Eq + "([^\r\n]*)", Opt);
 
     private static readonly Regex AlertUrlRx = new(Start + "AlertUrl" + Eq + "([^\r\n]*)", Opt);
@@ -75,6 +77,14 @@ public sealed class Settings
     public long FreeBack { get => _freeBack; set => Change(ref _freeBack, value); }
     private long _freeBack;
 
+    /// <summary>Look for a new version every week, see <see cref="BackblazeMonitor.Core.UpdateCheck"/>. Off unless chosen.</summary>
+    public bool UpdateWeekly { get => _updateWeekly; set => Change(ref _updateWeekly, value); }
+    private bool _updateWeekly;
+
+    /// <summary>Last time GitHub answered that check (UTC).</summary>
+    public DateTime? UpdateChecked { get => _updateChecked; set => Change(ref _updateChecked, value); }
+    private DateTime? _updateChecked;
+
     /// <summary>Host of the optional vacation mode (ssh); empty = the feature is off. Edited by hand.</summary>
     public string VacationHost { get => _vacationHost; set => Change(ref _vacationHost, value); }
     private string _vacationHost = "";
@@ -115,9 +125,11 @@ public sealed class Settings
         m = ScheduleRx.Match(cfg);
         if (m.Success) s.Schedule = Schedule.Parse(m.Groups[1].Value);
         m = FreeRx.Match(cfg);
-        if (m.Success && DateTime.TryParseExact(m.Groups[1].Value, FreeFormat, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var free)) s.FreeUntil = free;
+        s.FreeUntil = ParseUtc(m);
         m = FreeBackRx.Match(cfg);
         if (m.Success && long.TryParse(m.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var back)) s.FreeBack = back;
+        s.UpdateWeekly = UpdateRx.IsMatch(cfg);
+        s.UpdateChecked = ParseUtc(UpdatedRx.Match(cfg));
         if (TopMostRx.IsMatch(cfg)) s.TopMost = true;
         m = VacHostRx.Match(cfg);
         if (m.Success) s.VacationHost = m.Groups[1].Value.Trim();
@@ -133,6 +145,9 @@ public sealed class Settings
         return s;
     }
 
+    private static DateTime? ParseUtc(Match m) =>
+        m.Success && DateTime.TryParseExact(m.Groups[1].Value, UtcFormat, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var at) ? at : null;
+
     /// <summary>The lines of settings.txt.</summary>
     public IReadOnlyList<string> ToLines()
     {
@@ -145,8 +160,10 @@ public sealed class Settings
             "CompleteAlertDays=" + CompleteAlertDays.ToString(CultureInfo.InvariantCulture),
             "Schedule=" + (Schedule?.Text ?? ""),
         };
-        if (FreeUntil is { } until) lines.Add("FreeUntil=" + until.ToString(FreeFormat, CultureInfo.InvariantCulture));
+        if (FreeUntil is { } until) lines.Add("FreeUntil=" + until.ToString(UtcFormat, CultureInfo.InvariantCulture));
         if (FreeUntil is not null && FreeBack > 0) lines.Add("FreeBack=" + FreeBack.ToString(CultureInfo.InvariantCulture));
+        if (UpdateWeekly) lines.Add("UpdateCheck=weekly");
+        if (UpdateWeekly && UpdateChecked is { } at) lines.Add("UpdateChecked=" + at.ToString(UtcFormat, CultureInfo.InvariantCulture));
         // Hand-edited, kept as found: written back only when present, so a plain file stays plain
         if (VacationHost.Length > 0) lines.Add("VacationHost=" + VacationHost);
         if (VacationKey.Length > 0) lines.Add("VacationKey=" + VacationKey);
@@ -205,6 +222,8 @@ public sealed class Settings
                 if (LoadFailed && !_changed.Contains(nameof(Schedule))) _schedule = disk.Schedule;
                 if (LoadFailed && !_changed.Contains(nameof(FreeUntil))) _freeUntil = disk.FreeUntil;
                 if (LoadFailed && !_changed.Contains(nameof(FreeBack))) _freeBack = disk.FreeBack;
+                if (LoadFailed && !_changed.Contains(nameof(UpdateWeekly))) _updateWeekly = disk.UpdateWeekly;
+                if (LoadFailed && !_changed.Contains(nameof(UpdateChecked))) _updateChecked = disk.UpdateChecked;
                 if (!_changed.Contains(nameof(VacationHost))) _vacationHost = disk.VacationHost;
                 if (!_changed.Contains(nameof(VacationKey))) _vacationKey = disk.VacationKey;
                 if (!_changed.Contains(nameof(AlertUrl))) _alertUrl = disk.AlertUrl;

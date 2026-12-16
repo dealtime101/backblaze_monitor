@@ -181,6 +181,16 @@ internal interface ITrayHost
     /// <summary>Shows the diagnostic for the support, to check and copy.</summary>
     void ShowDiagnostic();
 
+    /// <summary>Newer version found since the start; <c>null</c> = none known.</summary>
+    string? NewVersion { get; }
+
+    bool UpdateWeekly { get; }
+
+    /// <summary>Looks for a newer version now, and says what it found.</summary>
+    void CheckUpdate();
+
+    void ToggleUpdateWeekly();
+
     bool IsStartupEnabled();
 
     void ToggleStartup();
@@ -206,12 +216,15 @@ internal sealed class TrayController : IDisposable
     private readonly ToolStripMenuItem _logon;
     private readonly ToolStripMenuItem _free = new("No limit for");
     private readonly ToolStripMenuItem _freeOff = new("Limit back now");
+    private readonly ToolStripMenuItem _update = new("Updates");
+    private readonly ToolStripMenuItem _updateWeekly = new("Check every week");
     private readonly ToolStripMenuItem? _vac;
     private readonly ToolStripMenuItem? _vacOff;
     private readonly Icon? _fallbackLogo;
     private readonly SynchronizationContext? _ui = SynchronizationContext.Current;
     private Color _color = Color.Gray;
     private string _text = "";
+    private Action? _balloonClick;
 
     public TrayController(ITrayHost host, Icon? logoSource)
     {
@@ -274,7 +287,11 @@ internal sealed class TrayController : IDisposable
 
         var diagnostic = new ToolStripMenuItem("Copy diagnostic…");
         diagnostic.Click += (_, _) => Safe(host.ShowDiagnostic);
-        items.AddRange(new ToolStripItem[] { diagnostic, _logon, quit });
+        var updateNow = new ToolStripMenuItem("Check for updates…");
+        updateNow.Click += (_, _) => Safe(host.CheckUpdate);
+        _updateWeekly.Click += (_, _) => Safe(host.ToggleUpdateWeekly);
+        _update.DropDownItems.AddRange(new ToolStripItem[] { updateNow, _updateWeekly });
+        items.AddRange(new ToolStripItem[] { diagnostic, _update, _logon, quit });
         _menu.Items.AddRange(items.ToArray());
 
         show.Click += (_, _) => Safe(host.ShowTile);
@@ -299,7 +316,7 @@ internal sealed class TrayController : IDisposable
             ContextMenuStrip = _menu,
         };
         _tray.DoubleClick += (_, _) => Safe(host.ShowTile);
-        _tray.BalloonTipClicked += (_, _) => Safe(host.ShowTile);
+        _tray.BalloonTipClicked += (_, _) => Safe(_balloonClick ?? host.ShowTile);
         _tray.Visible = true;
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
     }
@@ -349,10 +366,12 @@ internal sealed class TrayController : IDisposable
     }
 
     /// <summary>Shows a balloon.</summary>
-    public void Balloon(string title, string text, ToolTipIcon icon)
+    /// <param name="click">What a click on it does; <c>null</c> = shows the tile.</param>
+    public void Balloon(string title, string text, ToolTipIcon icon, Action? click = null)
     {
         try
         {
+            _balloonClick = click;
             _tray.ShowBalloonTip(10000, title, text, icon);
         }
         catch (Exception ex)
@@ -368,6 +387,8 @@ internal sealed class TrayController : IDisposable
         _stop.Enabled = _host.CanStop;
         _restart.Enabled = _host.CanRestart;
         _logon.Checked = _host.IsStartupEnabled();
+        _update.Text = UpdateCheck.MenuText(_host.NewVersion);
+        _updateWeekly.Checked = _host.UpdateWeekly;
         _free.Text = LimitBreak.MenuText(_host.LimitFreeUntil, DateTime.UtcNow);
         _freeOff.Enabled = _host.LimitFreeUntil is not null;
         _free.Enabled = _host.CanFreeLimit || _freeOff.Enabled;

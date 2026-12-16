@@ -23,6 +23,9 @@ internal sealed partial class MainForm : Form, ITrayHost
     private readonly EventJournal _events = new(AppPaths.Events); // UI thread only
     private List<(float X, JournalEvent Event)> _marks = new();
     private readonly AlertPush _push;
+    private string? _newVersion;
+    private bool _updateBusy;
+    private DateTime _updateNotBefore; // UTC: no answer, tried again an hour later
     private readonly LimitMessageState _limitMsg = new();
     private readonly QosReadPacer _qosPacer = new();
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = BzConstants.TickMs };
@@ -614,6 +617,7 @@ internal sealed partial class MainForm : Form, ITrayHost
         }
 
         _ = FlushAlertsAsync();
+        if (_settings.UpdateWeekly && DateTime.UtcNow >= _updateNotBefore && UpdateCheck.IsDue(_settings.UpdateChecked, DateTime.UtcNow)) _ = CheckUpdateAsync(asked: false);
     }
 
     private void RaiseAlert(string title, string text, DateTime now)
@@ -652,6 +656,68 @@ internal sealed partial class MainForm : Form, ITrayHost
         {
             LogOnce("alert test", ex);
         }
+    }
+
+    // ---------- New version ----------
+    string? ITrayHost.NewVersion => _newVersion;
+
+    bool ITrayHost.UpdateWeekly => _settings.UpdateWeekly;
+
+    void ITrayHost.CheckUpdate() => _ = CheckUpdateAsync(asked: true);
+
+    void ITrayHost.ToggleUpdateWeekly()
+    {
+        _settings.UpdateWeekly = !_settings.UpdateWeekly;
+        _updateNotBefore = default;
+        SaveSettings();
+    }
+
+    // asked: from the menu, so every result gets a box. The weekly check only speaks when there is a newer version.
+    private async Task CheckUpdateAsync(bool asked)
+    {
+        if (_updateBusy) return;
+        _updateBusy = true;
+        try
+        {
+            var (latest, error) = await UpdateCheck.GetLatestAsync();
+            if (IsDisposed) return;
+            if (latest is null)
+            {
+                _updateNotBefore = DateTime.UtcNow.AddHours(1);
+                if (asked) Msg("The check could not be done.\n\n" + error, "Updates", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                else LogOnce("update check", new InvalidOperationException(error));
+                return;
+            }
+
+            _newVersion = UpdateCheck.IsNewer(latest, AppInfo.Version) ? latest : null;
+            _settings.UpdateChecked = DateTime.UtcNow;
+            if (_settings.UpdateWeekly) SaveSettings();
+            if (!asked)
+            {
+                if (_newVersion is not null) _tray.Balloon($"Version {latest} is available", "Click to open the download page.", ToolTipIcon.Info, OpenUpdatePage);
+            }
+            else if (_newVersion is null)
+            {
+                Msg(UpdateCheck.GetUpToDate(latest), "Updates", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            else if (Msg(UpdateCheck.GetAsk(latest), "Updates", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+            {
+                OpenUpdatePage();
+            }
+        }
+        catch (Exception ex)
+        {
+            LogOnce("update check", ex);
+        }
+        finally
+        {
+            _updateBusy = false;
+        }
+    }
+
+    private static void OpenUpdatePage()
+    {
+        using var p = Process.Start(new ProcessStartInfo(UpdateCheck.Page) { UseShellExecute = true });
     }
 
     // ---------- Rendering ----------
