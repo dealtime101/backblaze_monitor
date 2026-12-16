@@ -25,6 +25,8 @@ internal sealed partial class MainForm : Form, ITrayHost
     private readonly AlertPush _push;
     private string? _newVersion;
     private bool _updateBusy;
+    private bool _updateFailed; // the last check had no answer
+    private bool _updateSilentSaid;
     private DateTime _updateNotBefore; // UTC: no answer, tried again an hour later
     private readonly LimitMessageState _limitMsg = new();
     private readonly QosReadPacer _qosPacer = new();
@@ -659,7 +661,7 @@ internal sealed partial class MainForm : Form, ITrayHost
     }
 
     // ---------- New version ----------
-    string? ITrayHost.NewVersion => _newVersion;
+    string ITrayHost.UpdateMenuText => UpdateCheck.MenuText(_newVersion, _updateFailed, _settings.UpdateChecked);
 
     bool ITrayHost.UpdateWeekly => _settings.UpdateWeekly;
 
@@ -679,13 +681,22 @@ internal sealed partial class MainForm : Form, ITrayHost
         _updateBusy = true;
         try
         {
-            var (latest, error) = await UpdateCheck.GetLatestAsync();
+            var found = await UpdateCheck.GetLatestAsync();
             if (IsDisposed) return;
-            if (latest is null)
+            _updateFailed = found.Latest is null;
+            if (found.Latest is not { } latest)
             {
                 _updateNotBefore = DateTime.UtcNow.AddHours(1);
-                if (asked) Msg("The check could not be done.\n\n" + error, "Updates", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                else LogOnce("update check", new InvalidOperationException(error));
+                if (asked)
+                {
+                    Msg("The check could not be done.\n\n" + found.Errors, "Updates", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                LogOnce("update check", new InvalidOperationException(found.Errors));
+                if (_updateSilentSaid || !UpdateCheck.IsSilent(_settings.UpdateChecked, DateTime.UtcNow)) return;
+                _updateSilentSaid = true; // once per run
+                _tray.Balloon("No news of updates", "The weekly check has had no answer for a month. Click to open the download page.", ToolTipIcon.Warning, () => OpenUpdatePage(found.Page));
                 return;
             }
 
@@ -694,15 +705,15 @@ internal sealed partial class MainForm : Form, ITrayHost
             if (_settings.UpdateWeekly) SaveSettings();
             if (!asked)
             {
-                if (_newVersion is not null) _tray.Balloon($"Version {latest} is available", "Click to open the download page.", ToolTipIcon.Info, OpenUpdatePage);
+                if (_newVersion is not null) _tray.Balloon($"Version {latest} is available", "Click to open the download page.", ToolTipIcon.Info, () => OpenUpdatePage(found.Page));
             }
             else if (_newVersion is null)
             {
-                Msg(UpdateCheck.GetUpToDate(latest), "Updates", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                Msg(UpdateCheck.GetUpToDate(found), "Updates", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             else if (Msg(UpdateCheck.GetAsk(latest), "Updates", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
             {
-                OpenUpdatePage();
+                OpenUpdatePage(found.Page);
             }
         }
         catch (Exception ex)
@@ -715,9 +726,9 @@ internal sealed partial class MainForm : Form, ITrayHost
         }
     }
 
-    private static void OpenUpdatePage()
+    private static void OpenUpdatePage(string page)
     {
-        using var p = Process.Start(new ProcessStartInfo(UpdateCheck.Page) { UseShellExecute = true });
+        using var p = Process.Start(new ProcessStartInfo(page) { UseShellExecute = true });
     }
 
     // ---------- Rendering ----------

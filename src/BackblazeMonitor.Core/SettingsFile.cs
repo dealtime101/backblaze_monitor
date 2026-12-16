@@ -81,7 +81,7 @@ public sealed class Settings
     public bool UpdateWeekly { get => _updateWeekly; set => Change(ref _updateWeekly, value); }
     private bool _updateWeekly;
 
-    /// <summary>Last time GitHub answered that check (UTC).</summary>
+    /// <summary>Last time that check had an answer (UTC).</summary>
     public DateTime? UpdateChecked { get => _updateChecked; set => Change(ref _updateChecked, value); }
     private DateTime? _updateChecked;
 

@@ -181,8 +181,7 @@ internal interface ITrayHost
     /// <summary>Shows the diagnostic for the support, to check and copy.</summary>
     void ShowDiagnostic();
 
-    /// <summary>Newer version found since the start; <c>null</c> = none known.</summary>
-    string? NewVersion { get; }
+    string UpdateMenuText { get; }
 
     bool UpdateWeekly { get; }
 
@@ -387,7 +386,7 @@ internal sealed class TrayController : IDisposable
         _stop.Enabled = _host.CanStop;
         _restart.Enabled = _host.CanRestart;
         _logon.Checked = _host.IsStartupEnabled();
-        _update.Text = UpdateCheck.MenuText(_host.NewVersion);
+        _update.Text = _host.UpdateMenuText;
         _updateWeekly.Checked = _host.UpdateWeekly;
         _free.Text = LimitBreak.MenuText(_host.LimitFreeUntil, DateTime.UtcNow);
         _freeOff.Enabled = _host.LimitFreeUntil is not null;

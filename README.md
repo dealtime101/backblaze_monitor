@@ -30,7 +30,7 @@ The exe is **not code-signed**, so on first launch Windows SmartScreen may show 
 
 ## New versions
 
-Right-click the notification-area icon → *Updates* → *Check for updates…* compares this version with the last one published on GitHub and offers to open the download page. *Check every week* does it by itself; it is off unless you tick it. Nothing is downloaded or replaced, and the request says nothing about your computer (GitHub sees its IP address, like any site).
+Right-click the notification-area icon → *Updates* → *Check for updates…* compares this version with the last one published on GitHub and on dealtimeworlds.com, and offers to open the download page. *Check every week* does it by itself; it is off unless you tick it. Without an answer it tries again every hour, the menu says since when, and a balloon comes after a month. Nothing is downloaded or replaced, and the requests say nothing about your computer (both sites see its IP address, like any site).
 
 ## Administrator rights
 
